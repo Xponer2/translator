@@ -43,7 +43,7 @@ public final class ShapePlugin implements IMixinConfigPlugin {
 
     @Override
     public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
-        if (!mixinClassName.endsWith(".ShapeTargetsMixin")) {
+        if (!mixinClassName.endsWith(".ShapeTargetsMixin") && !mixinClassName.endsWith(".ShapeTargetsInterfaceMixin")) {
             return;
         }
         for (String why : ShapePatches.apply(targetClass, ShapePatches.load())) {

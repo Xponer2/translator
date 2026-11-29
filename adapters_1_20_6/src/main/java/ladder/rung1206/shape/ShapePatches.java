@@ -103,10 +103,13 @@ public final class ShapePatches {
         if (m == null) {
             return "no static " + p.name + p.desc + " in " + p.source;
         }
-        // the template's own references (its other static helpers, none expected) are the class's
+        // the template's own references (its other static helpers, none expected) are the class's (an interface's
+        // static methods are called as an interface's)
+        boolean itf = (node.access & Opcodes.ACC_INTERFACE) != 0;
         for (AbstractInsnNode insn : m.instructions) {
             if (insn instanceof MethodInsnNode call && call.owner.equals(p.source)) {
                 call.owner = p.owner;
+                call.itf = itf;
             } else if (insn instanceof FieldInsnNode field && field.owner.equals(p.source)) {
                 field.owner = p.owner;
             } else if (insn instanceof InvokeDynamicInsnNode indy) {

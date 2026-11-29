@@ -84,7 +84,7 @@ public final class ByteBuffers {
 
     private static volatile Boolean carried;
 
-    private static boolean carried() {
+    static boolean carried() {
         Boolean known = carried;
         if (known == null) {
             try {
@@ -111,7 +111,7 @@ public final class ByteBuffers {
     /** a map of render types to byte buffers over 1.20.6's map of render types to builders (its order, its changes) */
     static final class FixedBuffers extends java.util.AbstractMap<RenderType, ByteBufferBuilder>
             implements java.util.SequencedMap<RenderType, ByteBufferBuilder> {
-        private final Map<RenderType, BufferBuilder> lower;
+        final Map<RenderType, BufferBuilder> lower;
 
         FixedBuffers(Map<RenderType, BufferBuilder> lower) {
             this.lower = lower;
@@ -297,16 +297,29 @@ public final class ByteBuffers {
         return MultiBufferSource.immediate(builder(bytes));
     }
 
-    /** 1.21's {@code MultiBufferSource.immediateWithBuffers(fixed, shared)} */
-    public static MultiBufferSource.BufferSource immediateWithBuffers(java.util.SequencedMap<RenderType, ByteBufferBuilder> fixed, ByteBufferBuilder shared) {
-        Map<RenderType, BufferBuilder> builders = new LinkedHashMap<>();
-        fixed.forEach((type, bytes) -> builders.put(type, builder(bytes)));
-        return MultiBufferSource.immediateWithBuffers(builders, builder(shared));
+    /**
+     * 1.21's {@code MultiBufferSource.immediateWithBuffers(fixed, shared)}'s own body (AddedMultiBufferSource): a buffer
+     * source of the byte buffers' builders (1.20.6's map itself when the fixed buffers are its view)
+     */
+    public static MultiBufferSource.BufferSource sourceOf(java.util.SequencedMap<RenderType, ByteBufferBuilder> fixed, ByteBufferBuilder shared) {
+        Map<RenderType, BufferBuilder> builders;
+        if (fixed instanceof FixedBuffers view) {
+            builders = view.lower;
+        } else {
+            builders = new LinkedHashMap<>();
+            fixed.forEach((type, bytes) -> builders.put(type, builder(bytes)));
+        }
+        return new MultiBufferSource.BufferSource(builder(shared), builders);
+    }
+
+    /** a write of 1.21's {@code BufferSource.sharedBuffer}: 1.20.6's shared builder is that byte buffer's */
+    public static void setSharedBuffer(MultiBufferSource.BufferSource source, ByteBufferBuilder shared) {
+        source.builder = builder(shared);
     }
 
     /** 1.21's {@code new MultiBufferSource.BufferSource(shared, fixed)} */
     public static MultiBufferSource.BufferSource bufferSource(ByteBufferBuilder shared, java.util.SequencedMap<RenderType, ByteBufferBuilder> fixed) {
-        return immediateWithBuffers(fixed, shared);
+        return sourceOf(fixed, shared);
     }
 
     // a subclass's super(shared, fixed) of 1.21's BufferSource (a K row): 1.20.6's takes the byte buffers' builders

@@ -49,6 +49,7 @@ tasks.named('compileJava') {
             n
         }
         def added = [:]
+        def addedItf = [:]
         def nodes = [:]
         classes.each { f ->
             def n = parse(f)
@@ -56,6 +57,7 @@ tasks.named('compileJava') {
             n.invisibleAnnotations?.each { a ->
                 if (a.desc == 'Lladder/rung1206/shape/AddedTo;') {
                     added[n.name] = a.values[1]
+                    addedItf[n.name] = (n.access & 0x0200) != 0
                 }
             }
         }
@@ -68,8 +70,8 @@ tasks.named('compileJava') {
                 n.methods.each { m ->
                     m.instructions.each { insn ->
                         if (insn.getClass().simpleName == 'MethodInsnNode' && added.containsKey(insn.owner) && insn.owner != n.name) {
+                            insn.itf = addedItf[insn.owner]
                             insn.owner = added[insn.owner]
-                            insn.itf = false
                             changed = true
                         } else if (insn.getClass().simpleName == 'TypeInsnNode' && added.containsKey(insn.desc) && insn.desc != n.name) {
                             // (a cast to the template, for a call of an instance method an adapters' mixin adds to the class)

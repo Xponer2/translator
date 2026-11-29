@@ -1901,7 +1901,8 @@ public class Convert {
             try (InputStream in = zip.getInputStream(e)) {
                 tsv = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
-            ZipEntry mixin = zip.getEntry(ADAPTERS + "mixin/ShapeTargetsMixin.class");
+            for (String targetsMixin : List.of("ShapeTargetsMixin", "ShapeTargetsInterfaceMixin")) {
+            ZipEntry mixin = zip.getEntry(ADAPTERS + "mixin/" + targetsMixin + ".class");
             if (mixin != null) {
                 try (InputStream in = zip.getInputStream(mixin)) {
                     ClassNode node = new ClassNode();
@@ -1914,6 +1915,7 @@ public class Convert {
                         }
                     }
                 }
+            }
             }
         }
         try {
@@ -2023,10 +2025,11 @@ public class Convert {
                     String[] f = fieldRedirects.get(field.owner + "." + field.name + " " + field.desc);
                     String declaring = field.owner;
                     if (f == null && (Stage0.platform(field.owner) || field.getOpcode() == Opcodes.GETFIELD
-                            || field.getOpcode() == Opcodes.PUTFIELD && mixinTargets.containsKey(node.name))) {
+                            || field.getOpcode() == Opcodes.PUTFIELD)) {
                         // an inherited field read through a subclass (SwordItem.BASE_ATTACK_DAMAGE_UUID, Item's; a mod's
                         // armour item reading ArmorItem.material); a mixin's write of its target's field (a @Shadow:
-                        // sodium's vertexPointer after it pushed vertices)
+                        // sodium's vertexPointer after it pushed vertices), a subclass's of its own inherited one
+                        // (ImmediatelyFast's buffer source swapping 1.21's sharedBuffer)
                         Stage0.Ref declared = resolve(field.owner, field.name, field.desc, false);
                         f = declared == null ? null : fieldRedirects.get(declared.cls() + "." + field.name + " " + field.desc);
                         declaring = declared == null ? declaring : declared.cls();
@@ -6500,6 +6503,11 @@ public class Convert {
         if (!field && shapeAdded(owner, name, desc)) {
             // a method the adapters' shape patches give the bottom class (and its game calls): the mixin's point there
             return "L" + remapper.map(owner) + ";" + rest;
+        }
+        if (!field && !name.equals("<init>") && adapterAddsMethod(remapper.map(owner), remapper.mapMethodName(owner, name, desc), remapper.mapMethodDesc(desc))) {
+            // a method an adapters' mixin gives the bottom class in the upper shape (and its game calls: NeoForge 21's
+            // Camera.setRotation(yaw, pitch, roll), which 1.20.6's camera setup calls then): the mixin's point there
+            return "L" + remapper.map(owner) + ";" + remapper.mapMethodName(owner, name, desc) + remapper.mapMethodDesc(desc);
         }
         String newName;
         if (name.equals("<init>")) {
