@@ -91,6 +91,7 @@
     "ClientLanguageMixin",
     "FishingHookStringMixin",
     "MapRendererDecorationsMixin",
+    "RebuildTaskCompileMixin",
     "CameraRollMixin",
     "ClientHooksCameraMixin",
     "ShapeTargetsInterfaceMixin",
