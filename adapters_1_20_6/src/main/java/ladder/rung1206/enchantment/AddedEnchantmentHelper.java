@@ -100,7 +100,7 @@ public final class AddedEnchantmentHelper {
         // 1.21's shape: the stack's enchantments (NeoForge's getAllEnchantments: Quark's point), each that matches the
         // slot (accessories' point) visited with the stack in use
         if (!stack.isEmpty()) {
-            ItemEnchantments enchantments = stack.getAllEnchantments();
+            ItemEnchantments enchantments = ((ItemStackAdded) (Object) stack).getAllEnchantments(ladder.rung1206.misc.SmallAdapters.enchantmentLookup());
             ladder.carried_1_20_6.net.minecraft.world.item.enchantment.EnchantedItemInUse inUse =
                     new ladder.carried_1_20_6.net.minecraft.world.item.enchantment.EnchantedItemInUse(stack, slot, entity);
             for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
@@ -136,5 +136,10 @@ public final class AddedEnchantmentHelper {
     /** 1.21's {@code tickEffects(level, entity)} */
     public static void tickEffects(net.minecraft.server.level.ServerLevel level, LivingEntity entity) {
         EnchantHelpers.tickEffects(level, entity);
+    }
+
+    /** 1.21's {@code processProjectileCount(level, weapon, shooter, count)}: multishot's two more (1.21's draw calls it: ProjectileDrawMixin) */
+    public static int processProjectileCount(net.minecraft.server.level.ServerLevel level, ItemStack weapon, net.minecraft.world.entity.Entity shooter, int count) {
+        return EnchantHelpers.processProjectileCount(level, weapon, shooter, count);
     }
 }

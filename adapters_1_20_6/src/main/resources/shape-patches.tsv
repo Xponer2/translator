@@ -26,3 +26,9 @@ add-static	net/minecraft/client/renderer/MultiBufferSource	immediateWithBuffers	
 # NeoForge 21's Language.loadFromJson of strings and components (owo aims into it; 20.6's two-value one calls it:
 # LanguageMixin)
 add-static	net/minecraft/locale/Language	loadFromJson	(Ljava/io/InputStream;Ljava/util/function/BiConsumer;Ljava/util/function/BiConsumer;)V	ladder/rung1206/lang/AddedLanguage
+# 1.21's Player.attack: its hit's enchantment effects as 1.21's one doPostAttackEffects call (a mod wraps it)
+inline-call	net/minecraft/world/entity/player/Player	attack	(Lnet/minecraft/world/entity/Entity;)V	ladder/rung1206/enchantment/PlayerAttackShape
+# 1.20.6's enchantment iteration of a stack: its enchantments by NeoForge 21's getAllEnchantments(lookup) (Quark wraps it)
+inline-call	net/minecraft/world/item/enchantment/EnchantmentHelper	runIterationOnItem	(Lnet/minecraft/world/item/enchantment/EnchantmentHelper$EnchantmentVisitor;Lnet/minecraft/world/item/ItemStack;)V	ladder/rung1206/enchantment/IterationShape
+# 1.21's EnchantmentHelper.processProjectileCount (1.21's ProjectileWeaponItem.draw calls it: ProjectileDrawMixin; Quark wraps that call)
+add-static	net/minecraft/world/item/enchantment/EnchantmentHelper	processProjectileCount	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/Entity;I)I	ladder/rung1206/enchantment/AddedEnchantmentHelper

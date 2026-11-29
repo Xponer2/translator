@@ -33,6 +33,11 @@ import org.objectweb.asm.tree.MethodNode;
  * <li>{@code delegate-static owner name desc target}: the class's own static method calls the target class's static
  * method of the same name and descriptor in its place (1.20.6's WeatheringCopper.getNext asks NeoForge 21's
  * DataMapHooks, as 21's does).</li>
+ * <li>{@code inline-call owner name desc template}: in the class's method, each static call of a name and descriptor
+ * the template class has a static method of (a virtual call's receiver its first parameter) becomes that method's
+ * body, inlined (1.21's Player.attack calls
+ * EnchantmentHelper.doPostAttackEffects where 1.20.6's calls doPostHurtEffects and doPostDamageEffects: a mod's
+ * injection point at that call is in the method itself). The template's frames are dropped (Mixin computes them).</li>
  * </ul>
  * Uses ASM alone (the converter loads it from the adapters' jar).
  */
@@ -65,7 +70,7 @@ public final class ShapePatches {
                 continue;
             }
             String[] c = line.split("\t");
-            if (c.length != 5 || !c[0].equals("add-static") && !c[0].equals("delegate-static")) {
+            if (c.length != 5 || !c[0].equals("add-static") && !c[0].equals("delegate-static") && !c[0].equals("inline-call")) {
                 throw new IllegalArgumentException("bad shape patch: " + line);
             }
             patches.add(new Patch(c[0], c[1], c[2], c[3], c[4]));
@@ -78,7 +83,7 @@ public final class ShapePatches {
         List<String> report = new ArrayList<>();
         for (Patch p : patches) {
             if (p.owner.equals(node.name)) {
-                report.add(p.kind.equals("delegate-static") ? delegateStatic(node, p) : addStatic(node, p));
+                report.add(p.kind.equals("delegate-static") ? delegateStatic(node, p) : p.kind.equals("inline-call") ? inlineCalls(node, p) : addStatic(node, p));
             }
         }
         return report;
@@ -160,6 +165,102 @@ public final class ShapePatches {
         return null;
     }
 
+    /** the template class's static methods (an inline-call patch's bodies), or null when it isn't there */
+    private static List<MethodNode> bodies(Patch p) {
+        try (InputStream in = ShapePatches.class.getResourceAsStream("/" + p.source + ".class")) {
+            if (in == null) {
+                return null;
+            }
+            ClassNode t = new ClassNode();
+            new ClassReader(in.readAllBytes()).accept(t, 0);
+            List<MethodNode> out = new ArrayList<>();
+            for (MethodNode m : t.methods) {
+                if ((m.access & Opcodes.ACC_STATIC) != 0 && (m.access & Opcodes.ACC_SYNTHETIC) == 0 && !m.name.startsWith("<")) {
+                    out.add(m);
+                }
+            }
+            return out;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static List<MethodInsnNode> callsOf(MethodNode m, MethodNode body) {
+        List<MethodInsnNode> calls = new ArrayList<>();
+        for (AbstractInsnNode insn : m.instructions) {
+            // (a static call of the body's descriptor, or a virtual one whose receiver is the body's first parameter)
+            if (insn instanceof MethodInsnNode call && call.name.equals(body.name) && !call.owner.startsWith("ladder/")
+                    && (call.getOpcode() == Opcodes.INVOKESTATIC ? call.desc.equals(body.desc)
+                            : call.getOpcode() != Opcodes.INVOKESPECIAL && ("(L" + call.owner + ";" + call.desc.substring(1)).equals(body.desc))) {
+                calls.add(call);
+            }
+        }
+        return calls;
+    }
+
+    private static String inlineCalls(ClassNode node, Patch p) {
+        MethodNode m = node.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc)).findFirst().orElse(null);
+        if (m == null) {
+            return p.owner + " has no " + p.name + p.desc;
+        }
+        List<MethodNode> bodies = bodies(p);
+        if (bodies == null) {
+            return "no template " + p.source;
+        }
+        for (MethodNode body : bodies) {
+            // (none left: done already, by another pre-apply of the same class)
+            for (MethodInsnNode call : callsOf(m, body)) {
+                int base = m.maxLocals;
+                org.objectweb.asm.tree.InsnList code = new org.objectweb.asm.tree.InsnList();
+                org.objectweb.asm.Type[] args = org.objectweb.asm.Type.getArgumentTypes(body.desc);
+                int[] slots = new int[args.length];
+                int slot = 0;
+                for (int a = 0; a < args.length; a++) {
+                    slots[a] = slot;
+                    slot += args[a].getSize();
+                }
+                // the call's arguments, from the stack into the body's parameters (new locals of the method)
+                for (int a = args.length - 1; a >= 0; a--) {
+                    code.add(new org.objectweb.asm.tree.VarInsnNode(args[a].getOpcode(Opcodes.ISTORE), base + slots[a]));
+                }
+                java.util.Map<org.objectweb.asm.tree.LabelNode, org.objectweb.asm.tree.LabelNode> labels = new java.util.HashMap<>();
+                for (AbstractInsnNode insn : body.instructions) {
+                    if (insn instanceof org.objectweb.asm.tree.LabelNode label) {
+                        labels.put(label, new org.objectweb.asm.tree.LabelNode());
+                    }
+                }
+                org.objectweb.asm.tree.LabelNode end = new org.objectweb.asm.tree.LabelNode();
+                for (AbstractInsnNode insn : body.instructions) {
+                    if (insn instanceof org.objectweb.asm.tree.FrameNode || insn instanceof org.objectweb.asm.tree.LineNumberNode) {
+                        continue;
+                    }
+                    int op = insn.getOpcode();
+                    if (op >= Opcodes.IRETURN && op <= Opcodes.RETURN) {
+                        // a return: its value (if any) stays on the stack where the call's result was
+                        code.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.GOTO, end));
+                        continue;
+                    }
+                    AbstractInsnNode copy = insn.clone(labels);
+                    if (copy instanceof org.objectweb.asm.tree.VarInsnNode v) {
+                        v.var += base;
+                    } else if (copy instanceof org.objectweb.asm.tree.IincInsnNode i) {
+                        i.var += base;
+                    }
+                    code.add(copy);
+                }
+                code.add(end);
+                for (org.objectweb.asm.tree.TryCatchBlockNode t : body.tryCatchBlocks) {
+                    m.tryCatchBlocks.add(new org.objectweb.asm.tree.TryCatchBlockNode(labels.get(t.start), labels.get(t.end), labels.get(t.handler), t.type));
+                }
+                m.instructions.insert(call, code);
+                m.instructions.remove(call);
+                m.maxLocals = base + Math.max(body.maxLocals, slot);
+                m.maxStack += body.maxStack;
+            }
+        }
+        return null;
+    }
+
     /**
      * The converter's check, on the bottom classes: the class exists and hasn't the method yet; the template has it,
      * static. Null when it holds, else why not.
@@ -170,6 +271,22 @@ public final class ShapePatches {
             return "no " + p.owner + " in the bottom game";
         }
         boolean has = owner.methods.stream().anyMatch(m -> m.name.equals(p.name) && m.desc.equals(p.desc));
+        if (p.kind.equals("inline-call")) {
+            if (!has) {
+                return p.owner + " has no " + p.name + p.desc + " to inline into";
+            }
+            List<MethodNode> bodies = bodies(p);
+            if (bodies == null || bodies.isEmpty()) {
+                return "no static bodies in the template " + p.source;
+            }
+            MethodNode m = owner.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc)).findFirst().get();
+            for (MethodNode body : bodies) {
+                if (callsOf(m, body).isEmpty()) {
+                    return p.owner + "." + p.name + " calls no static " + body.name + body.desc + " (the template " + p.source + ")";
+                }
+            }
+            return null;
+        }
         if (p.kind.equals("delegate-static")) {
             return !has ? p.owner + " has no " + p.name + p.desc + " to delegate"
                     : template(p) == null ? "no static " + p.name + p.desc + " in the target " + p.source : null;

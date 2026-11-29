@@ -1847,7 +1847,8 @@ public class Convert {
         for (MethodNode m : c.methods) {
             if (MixinPoints.annotations(m).stream().anyMatch(a -> a.desc.equals("Lorg/spongepowered/asm/mixin/Overwrite;"))) {
                 targets.forEach(t -> adapterOverwrites.computeIfAbsent(t, k -> new ArrayList<>()).add(merged(c.name, t, m)));
-            } else if (!targets.isEmpty() && (c.access & Opcodes.ACC_INTERFACE) == 0 && added(m)) {
+            } else if (!targets.isEmpty() && ((c.access & Opcodes.ACC_INTERFACE) == 0 || (m.access & Opcodes.ACC_STATIC) == 0) && added(m)) {
+                // (an interface mixin's merged member is a default method: NeoForge 21's IItemExtension.canBeHurtBy below)
                 // a method the mixin merges into its target (a member the game below hasn't, in the upper game's shape):
                 // the mods' references to it are the target's own, and the mixin checks see it there
                 targets.forEach(t -> adapterAdded.computeIfAbsent(t, k -> new ArrayList<>()).add(merged(c.name, t, m)));
@@ -1924,7 +1925,29 @@ public class Convert {
                 return true;
             }
             Stage0.Cls info = bottom.classes.get(c);
+            if (info != null && interfaceAdds(bottom, info.interfaces, name, desc, new HashSet<>())) {
+                // a default method an adapters' interface mixin gives a superinterface (NeoForge 21's
+                // IItemStackExtension.getAllEnchantments(lookup), called on ItemStack)
+                return true;
+            }
             c = info == null ? null : info.superName;
+        }
+        return false;
+    }
+
+    static boolean interfaceAdds(Stage0.Version bottom, String[] interfaces, String name, String desc, Set<String> seen) {
+        for (String i : interfaces) {
+            if (!seen.add(i)) {
+                continue;
+            }
+            if (adapterAdded.getOrDefault(i, List.of()).stream().anyMatch(m -> m.name.equals(name) && (m.access & (Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC)) == 0
+                    && (m.desc.equals(desc) || m.desc.replace("L" + CARRIED, "L").equals(desc) || m.desc.equals(remapper.mapMethodDesc(desc))))) {
+                return true;
+            }
+            Stage0.Cls info = bottom.classes.get(i);
+            if (info != null && interfaceAdds(bottom, info.interfaces, name, desc, seen)) {
+                return true;
+            }
         }
         return false;
     }

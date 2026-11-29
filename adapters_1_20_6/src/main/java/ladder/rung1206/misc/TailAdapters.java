@@ -225,13 +225,6 @@ public final class TailAdapters {
         return true;
     }
 
-    /** 1.21's {@code effect.addAttributeModifier(attribute, id, amount, operation)}: 1.20.6's of the id's UUID */
-    public static net.minecraft.world.effect.MobEffect addAttributeModifier(net.minecraft.world.effect.MobEffect effect,
-            Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute, net.minecraft.resources.ResourceLocation id, double amount,
-            net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation operation) {
-        return effect.addAttributeModifier(attribute, AttributeIds.uuid(id).toString(), amount, operation);
-    }
-
     /** the K row's UUID of 1.21's {@code new MobEffect.AttributeTemplate(id, amount, operation)} */
     public static java.util.UUID templateUuid(net.minecraft.resources.ResourceLocation id, double amount, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation operation) {
         return AttributeIds.uuid(id);
@@ -316,5 +309,46 @@ public final class TailAdapters {
     public static void enchantSpawnedWeapon(net.minecraft.world.entity.Mob mob, net.minecraft.world.level.ServerLevelAccessor level, net.minecraft.util.RandomSource random,
             net.minecraft.world.DifficultyInstance difficulty) {
         ((ladder.rung1206.mixin.MobInvoker) mob).ladder$enchantSpawnedWeapon(random, difficulty.getSpecialMultiplier());
+    }
+
+    /** 1.21's {@code selector.contextFreePredicates}: 1.20.6's one predicate (made of the same filters) */
+    public static java.util.List<java.util.function.Predicate<net.minecraft.world.entity.Entity>> contextFreePredicates(
+            net.minecraft.commands.arguments.selector.EntitySelector selector) {
+        return java.util.List.of(selector.predicate);
+    }
+
+    /** the K row's predicate of 1.21's {@code new EntitySelector(..., contextFreePredicates, ...)}: all of them */
+    public static java.util.function.Predicate<net.minecraft.world.entity.Entity> selectorPredicate(int maxResults, boolean includesEntities, boolean worldLimited,
+            java.util.List<java.util.function.Predicate<net.minecraft.world.entity.Entity>> predicates, net.minecraft.advancements.critereon.MinMaxBounds.Doubles range,
+            java.util.function.Function<net.minecraft.world.phys.Vec3, net.minecraft.world.phys.Vec3> position, net.minecraft.world.phys.AABB aabb,
+            java.util.function.BiConsumer<net.minecraft.world.phys.Vec3, java.util.List<? extends net.minecraft.world.entity.Entity>> order, boolean currentEntity,
+            String playerName, java.util.UUID entityUUID, net.minecraft.world.entity.EntityType<?> type, boolean usesSelector) {
+        java.util.List<java.util.function.Predicate<net.minecraft.world.entity.Entity>> all = java.util.List.copyOf(predicates);
+        return entity -> {
+            for (java.util.function.Predicate<net.minecraft.world.entity.Entity> p : all) {
+                if (!p.test(entity)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+    }
+
+    /** 1.21's {@code PaintingVariant.DIRECT_CODEC}: by name, 1.20.6's painting variants being a built-in registry */
+    public static com.mojang.serialization.Codec<net.minecraft.world.entity.decoration.PaintingVariant> paintingVariantDirectCodec() {
+        return net.minecraft.core.registries.BuiltInRegistries.PAINTING_VARIANT.byNameCodec();
+    }
+
+    /** 1.21's music discs 1.20.6 hasn't (Precipice, Creator, its music box version): the nearest disc it has */
+    public static net.minecraft.world.item.Item musicDiscPrecipice() {
+        return net.minecraft.world.item.Items.MUSIC_DISC_OTHERSIDE;
+    }
+
+    public static net.minecraft.world.item.Item musicDiscCreator() {
+        return net.minecraft.world.item.Items.MUSIC_DISC_PIGSTEP;
+    }
+
+    public static net.minecraft.world.item.Item musicDiscCreatorMusicBox() {
+        return net.minecraft.world.item.Items.MUSIC_DISC_PIGSTEP;
     }
 }
