@@ -15,6 +15,11 @@ add-static	net/minecraft/world/item/enchantment/EnchantmentHelper	getFishingLuck
 add-static	net/minecraft/world/item/enchantment/EnchantmentHelper	doPostAttackEffectsWithItemSource	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;Lnet/minecraft/world/item/ItemStack;)V	ladder/rung1206/enchantment/AddedEnchantmentHelper
 add-static	net/minecraft/world/item/enchantment/EnchantmentHelper	doPostAttackEffects	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;)V	ladder/rung1206/enchantment/AddedEnchantmentHelper
 add-static	net/minecraft/world/item/enchantment/EnchantmentHelper	tickEffects	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;)V	ladder/rung1206/enchantment/AddedEnchantmentHelper
+# 1.20.6's copper lookups ask NeoForge 21's DataMapHooks (its data maps first), as 21's do
+delegate-static	net/minecraft/world/level/block/WeatheringCopper	getNext	(Lnet/minecraft/world/level/block/Block;)Ljava/util/Optional;	ladder/rung1206/provided/DataMapHooks
+delegate-static	net/minecraft/world/level/block/WeatheringCopper	getPrevious	(Lnet/minecraft/world/level/block/Block;)Ljava/util/Optional;	ladder/rung1206/provided/DataMapHooks
+delegate-static	net/minecraft/world/level/block/WeatheringCopper	getFirst	(Lnet/minecraft/world/level/block/Block;)Lnet/minecraft/world/level/block/Block;	ladder/rung1206/provided/DataMapHooks
+delegate-static	net/minecraft/world/item/HoneycombItem	getWaxed	(Lnet/minecraft/world/level/block/state/BlockState;)Ljava/util/Optional;	ladder/rung1206/provided/DataMapHooks
 # 1.21's MultiBufferSource.immediateWithBuffers of byte buffers (ImmediatelyFast overwrites it; 1.20.6's of builders calls it:
 # MultiBufferSourceImmediateMixin)
 add-static	net/minecraft/client/renderer/MultiBufferSource	immediateWithBuffers	(Ljava/util/SequencedMap;Lladder/carried_1_20_6/com/mojang/blaze3d/vertex/ByteBufferBuilder;)Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;	ladder/rung1206/render/AddedMultiBufferSource

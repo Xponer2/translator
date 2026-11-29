@@ -36,6 +36,11 @@ public final class EntityArgs {
         return level((LivingEntity) raider);
     }
 
+    /** the difficulty where a mob stands (the A plan of 1.21's enchantSpawnedWeapon; 1.20.6 passes its multiplier) */
+    public static net.minecraft.world.DifficultyInstance difficultyOf(net.minecraft.world.entity.Mob mob) {
+        return mob.level().getCurrentDifficultyAt(mob.blockPosition());
+    }
+
     public static ServerLevel level(LivingEntity entity) {
         return (ServerLevel) entity.level();
     }

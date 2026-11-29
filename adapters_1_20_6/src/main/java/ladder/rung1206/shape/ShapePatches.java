@@ -30,6 +30,9 @@ import org.objectweb.asm.tree.MethodNode;
  * <li>{@code add-static owner name desc template}: the class gets the template's static method (1.21's public static
  * EnchantmentHelper.getRandomItemWith of a DataComponentType), its references to the template made the class's own;
  * the template is an adapters class marked {@link AddedTo}.</li>
+ * <li>{@code delegate-static owner name desc target}: the class's own static method calls the target class's static
+ * method of the same name and descriptor in its place (1.20.6's WeatheringCopper.getNext asks NeoForge 21's
+ * DataMapHooks, as 21's does).</li>
  * </ul>
  * Uses ASM alone (the converter loads it from the adapters' jar).
  */
@@ -62,7 +65,7 @@ public final class ShapePatches {
                 continue;
             }
             String[] c = line.split("\t");
-            if (c.length != 5 || !c[0].equals("add-static")) {
+            if (c.length != 5 || !c[0].equals("add-static") && !c[0].equals("delegate-static")) {
                 throw new IllegalArgumentException("bad shape patch: " + line);
             }
             patches.add(new Patch(c[0], c[1], c[2], c[3], c[4]));
@@ -75,7 +78,7 @@ public final class ShapePatches {
         List<String> report = new ArrayList<>();
         for (Patch p : patches) {
             if (p.owner.equals(node.name)) {
-                report.add(addStatic(node, p));
+                report.add(p.kind.equals("delegate-static") ? delegateStatic(node, p) : addStatic(node, p));
             }
         }
         return report;
@@ -126,6 +129,37 @@ public final class ShapePatches {
         return null;
     }
 
+    private static String delegateStatic(ClassNode node, Patch p) {
+        MethodNode m = node.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc) && (x.access & Opcodes.ACC_STATIC) != 0)
+                .findFirst().orElse(null);
+        if (m == null) {
+            return p.owner + " has no static " + p.name + p.desc;
+        }
+        for (AbstractInsnNode insn : m.instructions) {
+            if (insn instanceof MethodInsnNode call && call.owner.equals(p.source) && call.name.equals(p.name)) {
+                // done already (another pre-apply of the same class)
+                return null;
+            }
+        }
+        m.instructions.clear();
+        m.tryCatchBlocks.clear();
+        if (m.localVariables != null) {
+            m.localVariables.clear();
+        }
+        int slot = 0, size = 0;
+        for (org.objectweb.asm.Type arg : org.objectweb.asm.Type.getArgumentTypes(p.desc)) {
+            m.instructions.add(new org.objectweb.asm.tree.VarInsnNode(arg.getOpcode(Opcodes.ILOAD), slot));
+            slot += arg.getSize();
+            size += arg.getSize();
+        }
+        m.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, p.source, p.name, p.desc, false));
+        org.objectweb.asm.Type result = org.objectweb.asm.Type.getReturnType(p.desc);
+        m.instructions.add(new org.objectweb.asm.tree.InsnNode(result.getOpcode(Opcodes.IRETURN)));
+        m.maxStack = Math.max(size, result.getSize());
+        m.maxLocals = Math.max(m.maxLocals, slot);
+        return null;
+    }
+
     /**
      * The converter's check, on the bottom classes: the class exists and hasn't the method yet; the template has it,
      * static. Null when it holds, else why not.
@@ -135,7 +169,12 @@ public final class ShapePatches {
         if (owner == null) {
             return "no " + p.owner + " in the bottom game";
         }
-        if (owner.methods.stream().anyMatch(m -> m.name.equals(p.name) && m.desc.equals(p.desc))) {
+        boolean has = owner.methods.stream().anyMatch(m -> m.name.equals(p.name) && m.desc.equals(p.desc));
+        if (p.kind.equals("delegate-static")) {
+            return !has ? p.owner + " has no " + p.name + p.desc + " to delegate"
+                    : template(p) == null ? "no static " + p.name + p.desc + " in the target " + p.source : null;
+        }
+        if (has) {
             return p.owner + " has " + p.name + p.desc + " already";
         }
         return template(p) == null ? "no static " + p.name + p.desc + " in the template " + p.source : null;

@@ -21,6 +21,8 @@ public final class LadderAdapters1206 {
         ladder.rung1206.attribute.NewAttributes.register(modBus);
         ladder.rung1206.painting.Paintings.register(modBus);
         modBus.addListener(ladder.rung1206.provided.event.BlockEntityTypeAddBlocksEvent::onCommonSetup);
+        // NeoForge 21's copper data maps (oxidizables, waxables)
+        ladder.rung1206.provided.DataMapHooks.register(modBus);
         if (FMLEnvironment.dist.isClient()) {
             // the frame's time for the trackers made of a partial tick
             ladder.rung1206.provided.DeltaTracker.Client.timer = ladder.rung1206.render.TimeAdapters.TIMER;

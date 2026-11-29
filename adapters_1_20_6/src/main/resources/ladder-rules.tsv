@@ -874,6 +874,20 @@ Y	net/neoforged/fml/config/ConfigTracker	loadConfig	ladder/rung1206/fml/Reflecti
 Y	net/neoforged/fml/config/ModConfig	setConfig	ladder/rung1206/fml/ReflectionShims
 Y	net/neoforged/fml/config/ModConfig	lock	ladder/rung1206/fml/ReflectionShims
 Y	net/neoforged/fml/config/LoadedConfig	<class>	ladder/rung1206/fml/ReflectionShims
+# NeoForge 21's copper data maps and their hooks (DataMapHooks; 1.20.6's copper asks them)
+P	net/neoforged/neoforge/common/DataMapHooks	ladder/rung1206/provided/DataMapHooks
+P	net/neoforged/neoforge/registries/datamaps/builtin/Oxidizable	ladder/rung1206/provided/Oxidizable
+P	net/neoforged/neoforge/registries/datamaps/builtin/Waxable	ladder/rung1206/provided/Waxable
+F	net/neoforged/neoforge/registries/datamaps/builtin/NeoForgeDataMaps	OXIDIZABLES	Lnet/neoforged/neoforge/registries/datamaps/DataMapType;	ladder/rung1206/provided/DataMapHooks	oxidizables
+F	net/neoforged/neoforge/registries/datamaps/builtin/NeoForgeDataMaps	WAXABLES	Lnet/neoforged/neoforge/registries/datamaps/DataMapType;	ladder/rung1206/provided/DataMapHooks	waxables
+# more small 1.21 members: a player's spin attack of a damage, an enchantment instance of a holder, the shears' armour ability, a spawned mob's weapon enchanting
+X	net/minecraft/world/entity/player/Player	startAutoSpinAttack	(IFLnet/minecraft/world/item/ItemStack;)V	ladder/rung1206/misc/TailAdapters	startAutoSpinAttack
+K	net/minecraft/world/item/enchantment/EnchantmentInstance	(Lnet/minecraft/core/Holder;I)V	(Lnet/minecraft/world/item/enchantment/Enchantment;I)V	ladder/rung1206/misc/TailAdapters	holderValue,$1
+F	net/neoforged/neoforge/common/ItemAbilities	SHEARS_REMOVE_ARMOR	Lnet/neoforged/neoforge/common/ItemAbility;	ladder/rung1206/misc/TailAdapters	shearsRemoveArmor
+X	net/minecraft/world/entity/Mob	enchantSpawnedWeapon	(Lnet/minecraft/world/level/ServerLevelAccessor;Lnet/minecraft/util/RandomSource;Lnet/minecraft/world/DifficultyInstance;)V	ladder/rung1206/misc/TailAdapters	enchantSpawnedWeapon
+# a mob's spawned weapon enchanting takes the level and difficulty in 1.21 (1.20.6: the random and the multiplier)
+M	net/minecraft/world/entity/Mob	enchantSpawnedWeapon	(Lnet/minecraft/world/level/ServerLevelAccessor;Lnet/minecraft/util/RandomSource;Lnet/minecraft/world/DifficultyInstance;)V	enchantSpawnedWeapon	(Lnet/minecraft/util/RandomSource;F)V
+A	net/minecraft/world/entity/Mob	enchantSpawnedWeapon	(Lnet/minecraft/world/level/ServerLevelAccessor;Lnet/minecraft/util/RandomSource;Lnet/minecraft/world/DifficultyInstance;)V	(Lnet/minecraft/util/RandomSource;F)V	ladder/rung1206/entity/EntityArgs.levelAccessor(this) $0 ladder/rung1206/entity/EntityArgs.difficultyOf(this)
 # NeoForge 21's GUI layer manager renders with the DeltaTracker (20.6: the partial tick)
 M	net/neoforged/neoforge/client/gui/GuiLayerManager	render	(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V	render	(Lnet/minecraft/client/gui/GuiGraphics;F)V
 M	net/neoforged/neoforge/client/gui/GuiLayerManager	renderInner	(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V	renderInner	(Lnet/minecraft/client/gui/GuiGraphics;F)V

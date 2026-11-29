@@ -1901,7 +1901,7 @@ public class Convert {
             try (InputStream in = zip.getInputStream(e)) {
                 tsv = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
-            for (String targetsMixin : List.of("ShapeTargetsMixin", "ShapeTargetsInterfaceMixin")) {
+            for (String targetsMixin : List.of("ShapeTargetsMixin", "ShapeTargetsInterfaceMixin", "ShapeTargetsCommonInterfaceMixin")) {
             ZipEntry mixin = zip.getEntry(ADAPTERS + "mixin/" + targetsMixin + ".class");
             if (mixin != null) {
                 try (InputStream in = zip.getInputStream(mixin)) {
@@ -2029,7 +2029,7 @@ public class Convert {
                         // an inherited field read through a subclass (SwordItem.BASE_ATTACK_DAMAGE_UUID, Item's; a mod's
                         // armour item reading ArmorItem.material); a mixin's write of its target's field (a @Shadow:
                         // sodium's vertexPointer after it pushed vertices), a subclass's of its own inherited one
-                        // (ImmediatelyFast's buffer source swapping 1.21's sharedBuffer)
+                        // (ImmediatelyFast's buffer source swapping 1.21's sharedBuffer, Cataclysm's fireball power)
                         Stage0.Ref declared = resolve(field.owner, field.name, field.desc, false);
                         f = declared == null ? null : fieldRedirects.get(declared.cls() + "." + field.name + " " + field.desc);
                         declaring = declared == null ? declaring : declared.cls();

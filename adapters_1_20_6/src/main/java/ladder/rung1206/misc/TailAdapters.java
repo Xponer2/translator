@@ -296,4 +296,25 @@ public final class TailAdapters {
         int silk = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH, tool);
         return block.getExpDrop(state, level, level.getRandom(), pos, fortune, silk);
     }
+
+    /** 1.21's {@code player.startAutoSpinAttack(ticks, damage, stack)}: 1.20.6's spin of those ticks (its own damage) */
+    public static void startAutoSpinAttack(net.minecraft.world.entity.player.Player player, int ticks, float damage, net.minecraft.world.item.ItemStack stack) {
+        player.startAutoSpinAttack(ticks);
+    }
+
+    /** the K row's enchantment of 1.21's {@code new EnchantmentInstance(holder, level)} */
+    public static net.minecraft.world.item.enchantment.Enchantment holderValue(Holder<net.minecraft.world.item.enchantment.Enchantment> holder, int level) {
+        return holder.value();
+    }
+
+    /** NeoForge 21's {@code ItemAbilities.SHEARS_REMOVE_ARMOR} */
+    public static net.neoforged.neoforge.common.ToolAction shearsRemoveArmor() {
+        return net.neoforged.neoforge.common.ToolAction.get("shears_remove_armor");
+    }
+
+    /** 1.21's {@code mob.enchantSpawnedWeapon(level, random, difficulty)}: 1.20.6's of the difficulty's multiplier */
+    public static void enchantSpawnedWeapon(net.minecraft.world.entity.Mob mob, net.minecraft.world.level.ServerLevelAccessor level, net.minecraft.util.RandomSource random,
+            net.minecraft.world.DifficultyInstance difficulty) {
+        ((ladder.rung1206.mixin.MobInvoker) mob).ladder$enchantSpawnedWeapon(random, difficulty.getSpecialMultiplier());
+    }
 }
