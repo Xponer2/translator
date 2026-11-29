@@ -8,6 +8,7 @@ package ladder.rung1206.mixin;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -21,7 +22,10 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * 1.21's quad helpers of a single quad particle on 1.20.6 (the methods are added to the class): a mod particle draws its
- * quad with a rotation of its own through them, as on 1.21. 1.20.6's own render keeps its own drawing.
+ * quad with a rotation of its own through them, as on 1.21. The render is 1.21's shape (a new rotation, the facing mode's,
+ * the roll, renderRotatedQuad: the mods' points, a mod's override of renderRotatedQuad called), its rotation in 1.21's
+ * convention (ParticleRotations). The game's own particles roll as 1.20.6 rolls them (the roll before the convention's
+ * half turn); a mod's as 1.21 does (after it).
  */
 @Mixin(SingleQuadParticle.class)
 abstract class SingleQuadParticleMixin extends Particle {
@@ -31,6 +35,32 @@ abstract class SingleQuadParticleMixin extends Particle {
 
     @Shadow
     public abstract float getQuadSize(float partialTick);
+
+    @Shadow
+    public abstract SingleQuadParticle.FacingCameraMode getFacingCameraMode();
+
+    /**
+     * @author ladder
+     * @reason 1.21's shape of a single quad particle's render (the mods' points; renderRotatedQuad overridable)
+     */
+    @Overwrite
+    public void render(VertexConsumer buffer, Camera camera, float partialTick) {
+        Quaternionf quaternionf = new Quaternionf();
+        SingleQuadParticle.FacingCameraMode mode = this.getFacingCameraMode();
+        mode.setRotation(quaternionf, camera, partialTick);
+        boolean lower = ladder.rung1206.render.ParticleRotations.lowerMode(mode);
+        boolean ownRoll = this.getClass().getName().startsWith("net.minecraft.");
+        if (lower && !ownRoll) {
+            ladder.rung1206.render.ParticleRotations.upper(quaternionf);
+        }
+        if (this.roll != 0.0F) {
+            quaternionf.rotateZ(Mth.lerp(partialTick, this.oRoll, this.roll));
+        }
+        if (lower && ownRoll) {
+            ladder.rung1206.render.ParticleRotations.upper(quaternionf);
+        }
+        this.renderRotatedQuad(buffer, camera, quaternionf, partialTick);
+    }
 
     @Shadow
     protected abstract float getU0();

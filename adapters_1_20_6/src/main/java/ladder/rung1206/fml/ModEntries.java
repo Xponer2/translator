@@ -28,6 +28,11 @@ public final class ModEntries {
      * @param anchor  the generated entry class (its loader loads the mod's classes)
      * @param entries one line per {@code @Mod} class: {@code name<TAB>sides} (sides: comma separated, empty for both)
      */
+    /** NeoForge 21's mod list entry (a container) of 20.6's (its mod's info): the container of that mod */
+    public static net.neoforged.fml.ModContainer container(net.neoforged.neoforgespi.language.IModInfo info) {
+        return net.neoforged.fml.ModList.get().getModContainerById(info.getModId()).orElse(null);
+    }
+
     public static void construct(Class<?> anchor, String entries, IEventBus bus, ModContainer container, Dist dist) {
         List<String[]> common = new ArrayList<>(), sided = new ArrayList<>();
         for (String line : entries.split("\n")) {
