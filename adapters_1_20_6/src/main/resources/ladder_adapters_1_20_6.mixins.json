@@ -36,10 +36,13 @@
     "InvulnerabilityMixin",
     "EntityPortalMixin",
     "ArrowKnockbackMixin",
+    "ArrowPowerMixin",
     "HurtingProjectilePowerMixin",
     "MobAttackMixin",
     "EnchantmentTableMixin",
-    "XpOrbTargetingMixin"
+    "XpOrbTargetingMixin",
+    "RegistryDataFlagMixin",
+    "RegistryDataFlagMixin$Loader"
   ],
   "client": [
     "RenderTypeDrawMixin",

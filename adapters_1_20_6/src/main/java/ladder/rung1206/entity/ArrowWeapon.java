@@ -13,4 +13,7 @@ import net.minecraft.world.item.ItemStack;
 public interface ArrowWeapon {
     @Nullable
     ItemStack ladder$weapon();
+
+    /** whether the weapon's power is in the arrow's base damage already */
+    boolean ladder$powerApplied();
 }

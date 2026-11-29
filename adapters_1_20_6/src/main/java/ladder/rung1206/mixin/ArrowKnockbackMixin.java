@@ -39,8 +39,9 @@ import net.minecraft.world.phys.Vec3;
  * arrow's override decides its knockback, as on 1.21. The base method is 1.20.6's own knockback (its punch level), so a
  * vanilla arrow knocks back as before.</li>
  * <li>the weapon of 1.21's constructors (EntityArgs hands it over): the arrow keeps it ({@code getWeaponItem}) and takes
- * what 1.20.6's bow gives an arrow from it when 1.21 does (punch, flame, piercing: setting them again is harmless when
- * 1.20.6's bow also does). Power stays the bow's: 1.21 adds it at the hit, 1.20.6's bow at the shot.</li>
+ * what 1.20.6's bow gives an arrow from it (punch, flame, piercing: setting them again is harmless when 1.20.6's bow
+ * also does; power in the base damage, which 1.20.6's bow then doesn't add again: ArrowPowerMixin). It saves the weapon
+ * with the arrow, as 1.21 does.</li>
  * </ul>
  */
 @Mixin(AbstractArrow.class)
@@ -51,6 +52,9 @@ abstract class ArrowKnockbackMixin extends Projectile implements ArrowWeapon {
     @Unique
     @Nullable
     private ItemStack ladder$weapon;
+    /** the weapon's power is in the base damage already (1.20.6's bow must not add it again: ArrowPowerMixin) */
+    @Unique
+    private boolean ladder$powerApplied;
 
     ArrowKnockbackMixin(EntityType<? extends Projectile> type, Level level) {
         super(type, level);
@@ -59,15 +63,27 @@ abstract class ArrowKnockbackMixin extends Projectile implements ArrowWeapon {
     @Shadow
     public abstract void setPierceLevel(byte level);
 
+    @Shadow
+    public abstract double getBaseDamage();
+
+    @Shadow
+    public abstract void setBaseDamage(double damage);
+
     @Override
     @Nullable
     public ItemStack ladder$weapon() {
         return this.ladder$weapon;
     }
 
-    /** 1.21's {@code getWeaponItem()} (added to the class: a mod arrow overrides it, or calls super): the kept weapon */
+    @Override
+    public boolean ladder$powerApplied() {
+        return this.ladder$powerApplied;
+    }
+
+    /** 1.21's {@code getWeaponItem()} (added to the class: a mod arrow overrides it, or calls super): the kept weapon, null without one */
+    @Nullable
     public ItemStack getWeaponItem() {
-        return this.ladder$weapon == null ? ItemStack.EMPTY : this.ladder$weapon;
+        return this.ladder$weapon;
     }
 
     protected void doKnockback(LivingEntity target, DamageSource source) {
@@ -106,5 +122,26 @@ abstract class ArrowKnockbackMixin extends Projectile implements ArrowWeapon {
         if (piercing > 0) {
             this.setPierceLevel((byte) piercing);
         }
+        // power: 1.21 adds it at the hit from the weapon; 1.20.6 has it in the base damage, as its bow puts it there
+        int power = EnchantmentHelper.getItemEnchantmentLevel(Enchantments.POWER, weapon);
+        if (power > 0) {
+            this.setBaseDamage(this.getBaseDamage() + power * 0.5 + 0.5);
+        }
+        this.ladder$powerApplied = true;
+    }
+
+    /** 1.21 saves the weapon with the arrow ("weapon") */
+    @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
+    private void ladder$saveWeapon(net.minecraft.nbt.CompoundTag tag, CallbackInfo ci) {
+        if (this.ladder$weapon != null && !this.ladder$weapon.isEmpty()) {
+            tag.put("weapon", this.ladder$weapon.save(this.registryAccess(), new net.minecraft.nbt.CompoundTag()));
+        }
+    }
+
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    private void ladder$readWeapon(net.minecraft.nbt.CompoundTag tag, CallbackInfo ci) {
+        this.ladder$weapon = tag.contains("weapon", net.minecraft.nbt.Tag.TAG_COMPOUND)
+                ? ItemStack.parse(this.registryAccess(), tag.getCompound("weapon")).orElse(null)
+                : null;
     }
 }

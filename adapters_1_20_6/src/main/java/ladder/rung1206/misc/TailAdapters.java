@@ -90,8 +90,32 @@ public final class TailAdapters {
         return future == null ? null : future.getNow(net.minecraft.server.level.ChunkHolder.UNLOADED_CHUNK).orElse(null);
     }
 
-    /** 1.21's {@code RegistryData.requiredNonEmpty()}: 1.20.6's registry data has no such check (none required) */
+    // ---------------------------------------------------------------- 1.21's registry data that must not stay empty
+
+    /** the flag kept on 1.20.6's registry data (RegistryDataFlagMixin) */
+    public interface RequiredNonEmpty {
+        boolean ladder$requiredNonEmpty();
+    }
+
+    /** the flag 1.21's constructor was given, until 1.20.6's constructor returns */
+    private static final ThreadLocal<Boolean> PENDING_REQUIRED = new ThreadLocal<>();
+
+    /** the K row's codec of 1.21's {@code RegistryData(key, codec, requiredNonEmpty)}: the flag is handed over */
+    public static com.mojang.serialization.Codec<?> requiredCodec(net.minecraft.resources.ResourceKey<?> key, com.mojang.serialization.Codec<?> codec,
+            boolean requiredNonEmpty) {
+        PENDING_REQUIRED.set(requiredNonEmpty);
+        return codec;
+    }
+
+    /** the handed-over flag, once (false: 1.20.6's own constructor) */
+    public static boolean takePendingRequiredNonEmpty() {
+        Boolean flag = PENDING_REQUIRED.get();
+        PENDING_REQUIRED.remove();
+        return flag != null && flag;
+    }
+
+    /** 1.21's {@code RegistryData.requiredNonEmpty()}: the kept flag (RegistryDataFlagMixin; 1.21's loader check runs there too) */
     public static boolean requiredNonEmpty(net.minecraft.resources.RegistryDataLoader.RegistryData<?> data) {
-        return false;
+        return ((RequiredNonEmpty) (Object) data).ladder$requiredNonEmpty();
     }
 }

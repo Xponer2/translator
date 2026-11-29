@@ -167,10 +167,10 @@ public final class MoreAdapters {
         return stack;
     }
 
-    /** 1.21's {@code arrow.getWeaponItem()}: the weapon a 1.21 constructor gave it (ArrowKnockbackMixin), else none */
+    /** 1.21's {@code arrow.getWeaponItem()}: the weapon a 1.21 constructor gave it (ArrowKnockbackMixin), else null */
     public static ItemStack getWeaponItem(net.minecraft.world.entity.projectile.AbstractArrow arrow) {
-        ItemStack weapon = ((ladder.rung1206.entity.ArrowWeapon) arrow).ladder$weapon();
-        return weapon == null ? ItemStack.EMPTY : weapon;
+        // (null without one, as 1.21's field)
+        return ((ladder.rung1206.entity.ArrowWeapon) arrow).ladder$weapon();
     }
 
     /** the K row's resolver of 1.21's {@code new ValidationContext(reporter, params)}: none (1.21's is empty too) */
