@@ -282,6 +282,58 @@ public final class Conversions {
         };
     }
 
+    /**
+     * an upper Operation of a lower call that gives a result the upper one hasn't (void above): the handler's bridge gives
+     * back the lower result it kept (the converter's value bridge of a @WrapOperation)
+     */
+    public static com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> keeping(
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> lower) {
+        return new Kept(lower);
+    }
+
+    private static final class Kept implements com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> {
+        private final com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> lower;
+        private Object result;
+
+        Kept(com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> lower) {
+            this.lower = lower;
+        }
+
+        @Override
+        public Object call(Object... args) {
+            this.result = this.lower.call(args);
+            return null;
+        }
+    }
+
+    private static Object kept(com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> op) {
+        return ((Kept) op).result;
+    }
+
+    public static int keptInt(com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> op) {
+        return kept(op) instanceof Number n ? n.intValue() : kept(op) instanceof Character c ? c : 0;
+    }
+
+    public static long keptLong(com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> op) {
+        return kept(op) instanceof Number n ? n.longValue() : 0L;
+    }
+
+    public static float keptFloat(com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> op) {
+        return kept(op) instanceof Number n ? n.floatValue() : 0.0F;
+    }
+
+    public static double keptDouble(com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> op) {
+        return kept(op) instanceof Number n ? n.doubleValue() : 0.0;
+    }
+
+    public static boolean keptBoolean(com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> op) {
+        return kept(op) instanceof Boolean b && b;
+    }
+
+    public static Object keptObject(com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> op) {
+        return kept(op);
+    }
+
     /** a value of one type as another (the pairs a mixin handler's values convert between) */
     public static Object convert(Object value, String from, String to) {
         if (value == null || from.equals(to)) {

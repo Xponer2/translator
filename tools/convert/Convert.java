@@ -7275,10 +7275,13 @@ public class Convert {
     }
 
     static boolean valueBridge(ClassNode out, MethodNode h, Type[] hp, HandlerFix f, Type[] up, Type[] low, Type upRet, Type lowRet) {
-        if (!twoWay(upRet, lowRet) && !(upRet.getSort() == Type.VOID && lowRet.getSort() == Type.VOID)) {
+        String ann = f.annotation();
+        // a wrapped call whose result the upper one hasn't (1.21's MultiLineLabel.renderLeftAligned is void, 1.20.6's gives
+        // the next line's y): the handler's Operation keeps the lower result, which the bridge gives back
+        boolean keep = f.call() && ann.equals(WRAP_OPERATION) && upRet.getSort() == Type.VOID && lowRet.getSort() != Type.VOID;
+        if (!keep && !twoWay(upRet, lowRet) && !(upRet.getSort() == Type.VOID && lowRet.getSort() == Type.VOID)) {
             return false;
         }
-        String ann = f.annotation();
         if (!f.call() && ann.equals(MODIFY_VARIABLE) && hp.length > 1 && !Arrays.equals(up, low) && hp[0].equals(Type.getReturnType(h.desc))
                 && !Arrays.asList(up).contains(hp[0])) {
             // a local of the method (its type the same below), then the method's arguments it captures (LeavesBeGone's
@@ -7400,13 +7403,23 @@ public class Convert {
         boolean isStatic = (h.access & Opcodes.ACC_STATIC) != 0;
         InsnList code = g.instructions;
         int slot = 0;
+        for (Type w : wrapped) {
+            slot += w.getSize();
+        }
+        // (the kept Operation's local, after the arguments)
+        int keptSlot = slot + (isStatic ? 0 : 1);
+        slot = 0;
         if (!isStatic) {
             code.add(new VarInsnNode(Opcodes.ALOAD, 0));
             slot = 1;
         }
         for (int i = 0; i < wrapped.length; i++) {
             code.add(new VarInsnNode(wrapped[i].getOpcode(Opcodes.ILOAD), slot));
-            if (i == operation) {
+            if (i == operation && keep) {
+                code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "keeping", "(L" + OPERATION + ";)L" + OPERATION + ";", false));
+                code.add(new InsnNode(Opcodes.DUP));
+                code.add(new VarInsnNode(Opcodes.ASTORE, keptSlot));
+            } else if (i == operation) {
                 code.add(new LdcInsnNode(spec));
                 code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "operation", "(L" + OPERATION + ";Ljava/lang/String;)L" + OPERATION + ";", false));
             } else if (!wrapped[i].equals(hp[i])) {
@@ -7417,6 +7430,36 @@ public class Convert {
         boolean privateHandler = (h.access & Opcodes.ACC_PRIVATE) != 0;
         code.add(new MethodInsnNode(isStatic ? Opcodes.INVOKESTATIC : privateHandler ? Opcodes.INVOKESPECIAL : Opcodes.INVOKEVIRTUAL, out.name,
                 h.name, h.desc, false));
+        if (keep) {
+            // the lower call's result (its type's zero when the handler didn't call it)
+            code.add(new VarInsnNode(Opcodes.ALOAD, keptSlot));
+            String kept = switch (wrappedRet.getSort()) {
+                case Type.BOOLEAN -> "keptBoolean";
+                case Type.INT, Type.SHORT, Type.BYTE, Type.CHAR -> "keptInt";
+                case Type.LONG -> "keptLong";
+                case Type.FLOAT -> "keptFloat";
+                case Type.DOUBLE -> "keptDouble";
+                default -> "keptObject";
+            };
+            String keptDesc = switch (kept) {
+                case "keptBoolean" -> "Z";
+                case "keptInt" -> "I";
+                case "keptLong" -> "J";
+                case "keptFloat" -> "F";
+                case "keptDouble" -> "D";
+                default -> "Ljava/lang/Object;";
+            };
+            checkAdapter(CONVERSIONS, kept, "(L" + OPERATION + ";)" + keptDesc, "a kept result of " + h.name);
+            code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, kept, "(L" + OPERATION + ";)" + keptDesc, false));
+            if (kept.equals("keptObject")) {
+                code.add(new TypeInsnNode(Opcodes.CHECKCAST, wrappedRet.getInternalName()));
+            }
+            code.add(new InsnNode(wrappedRet.getOpcode(Opcodes.IRETURN)));
+            g.maxLocals = keptSlot + 1;
+            g.maxStack = slot + 8;
+            out.methods.add(g);
+            return true;
+        }
         if (!wrappedRet.equals(hRet)) {
             convertDown(code, hRet, wrappedRet);
         }

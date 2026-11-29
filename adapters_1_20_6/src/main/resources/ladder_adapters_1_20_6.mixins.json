@@ -78,6 +78,7 @@
     "ClientHooksTooltipElementsMixin",
     "EntityOutlineGeneratorColorMixin",
     "ClientLanguageMixin",
+    "FishingHookStringMixin",
     "CameraRollMixin",
     "ClientHooksCameraMixin",
     "ShapeTargetsInterfaceMixin",
