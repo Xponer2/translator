@@ -41,3 +41,8 @@ inline-call	net/minecraft/server/level/ServerPlayer	<init>	(Lnet/minecraft/serve
 # model loading aim there): 1.20.6's loop over the blocks calls the template (no blocks left to loop over), which is inlined
 replace-call	net/minecraft/client/resources/model/ModelBakery	<init>	(Lnet/minecraft/client/color/block/BlockColors;Lnet/minecraft/util/profiling/ProfilerFiller;Ljava/util/Map;Ljava/util/Map;)V	net/minecraft/core/DefaultedRegistry.iterator()Ljava/util/Iterator;|POP|ALOAD 0|ALOAD 4|ALOAD 2|ALOAD 1|INVOKESTATIC net/minecraft/client/resources/model/ModelBakery.ladder$loadBlocks(Lnet/minecraft/client/resources/model/ModelBakery;Ljava/util/Map;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/client/color/block/BlockColors;)V|INVOKESTATIC java/util/Collections.emptyIterator()Ljava/util/Iterator;
 inline-call	net/minecraft/client/resources/model/ModelBakery	<init>	(Lnet/minecraft/client/color/block/BlockColors;Lnet/minecraft/util/profiling/ProfilerFiller;Ljava/util/Map;Ljava/util/Map;)V	ladder/rung1206/render/BlockStateShape
+# 1.21's VertexFormatElement.POSITION read first thing in BufferBuilder's begin (1.21's constructor checks its format
+# has it there): iris's point, where it extends the format (the field itself never set: the converted mods read 1.21's
+# constants through the adapters)
+add-field	com/mojang/blaze3d/vertex/VertexFormatElement	POSITION	Lcom/mojang/blaze3d/vertex/VertexFormatElement;	-
+read-field	com/mojang/blaze3d/vertex/BufferBuilder	begin	(Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;Lcom/mojang/blaze3d/vertex/VertexFormat;)V	com/mojang/blaze3d/vertex/VertexFormatElement.POSITION:Lcom/mojang/blaze3d/vertex/VertexFormatElement;

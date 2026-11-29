@@ -29,7 +29,20 @@ public final class ShapePlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".BufferBuilderLifecycleMixin")) {
+            // 1.21's vertex lifecycle on BufferBuilder: only for iris, whose mixins into the builder assume it
+            return modLoaded("iris");
+        }
         return true;
+    }
+
+    private static boolean modLoaded(String id) {
+        try {
+            net.neoforged.fml.loading.LoadingModList list = net.neoforged.fml.loading.LoadingModList.get();
+            return list != null && list.getModFileById(id) != null;
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
     }
 
     @Override

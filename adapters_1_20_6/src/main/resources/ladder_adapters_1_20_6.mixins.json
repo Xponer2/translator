@@ -74,6 +74,7 @@
     "RegistryDataFlagMixin$Loader"
   ],
   "client": [
+    "BufferBuilderLifecycleMixin",
     "RenderTypeDrawMixin",
     "ShaderUniformsMixin",
     "VertexBufferUniformsMixin",

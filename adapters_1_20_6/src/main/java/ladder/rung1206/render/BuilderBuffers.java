@@ -27,7 +27,36 @@ public final class BuilderBuffers {
     }
 
     public static synchronized ByteBufferBuilder buffer(BufferBuilder builder) {
-        return VIEWS.computeIfAbsent(builder, BuilderBytes::new);
+        BuilderBytes view = VIEWS.computeIfAbsent(builder, BuilderBytes::new);
+        // (its pointer the builder's memory, as it is now: a mod reads offsets from it)
+        view.sync(builder);
+        return view;
+    }
+
+    /**
+     * the builder's view (if a mod asked for it) takes the builder's memory address as its own pointer: a mod reads it
+     * (iris's accessor: the open vertex's offset in the buffer), and the builder's memory moves when it grows
+     */
+    public static void syncPointer(BufferBuilder builder) {
+        BuilderBytes view;
+        synchronized (BuilderBuffers.class) {
+            view = VIEWS.isEmpty() ? null : VIEWS.get(builder);
+        }
+        if (view != null) {
+            view.sync(builder);
+        }
+    }
+
+    /** the carried byte buffer's pointer field (null: not reachable, the views keep their own) */
+    private static final java.lang.invoke.VarHandle POINTER = pointerField();
+
+    private static java.lang.invoke.VarHandle pointerField() {
+        try {
+            return java.lang.invoke.MethodHandles.privateLookupIn(ByteBufferBuilder.class, java.lang.invoke.MethodHandles.lookup())
+                    .findVarHandle(ByteBufferBuilder.class, "pointer", long.class);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** the byte buffer view: its own (tiny) memory is never written; reserve goes to the builder's */
@@ -44,6 +73,29 @@ public final class BuilderBuffers {
             return this.builder.get();
         }
 
+        /** its pointer: the builder's memory (its own tiny memory kept to free it) */
+        private long own = -1L;
+
+        void sync(BufferBuilder b) {
+            if (POINTER == null || b.buffer == null) {
+                return;
+            }
+            if (this.own == -1L) {
+                this.own = (long) POINTER.get(this);
+            }
+            POINTER.set(this, MemoryUtil.memAddress(b.buffer));
+        }
+
+        /** a view frees only its own memory (never the builder's, which its pointer may be) */
+        @Override
+        public void close() {
+            if (this.own != -1L && POINTER != null) {
+                POINTER.set(this, this.own);
+                this.own = -1L;
+            }
+            super.close();
+        }
+
         @Override
         public long reserve(int bytes) {
             BufferBuilder b = this.builder.get();
@@ -56,6 +108,7 @@ public final class BuilderBuffers {
             b.ensureCapacity(bytes + (b.format == null ? 0 : b.format.getVertexSize()));
             long address = MemoryUtil.memAddress(b.buffer) + b.nextElementByte;
             b.nextElementByte += bytes;
+            this.sync(b);
             return address;
         }
     }

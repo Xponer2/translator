@@ -42,6 +42,12 @@ import org.objectweb.asm.tree.MethodNode;
  * body, inlined (1.21's Player.attack calls
  * EnchantmentHelper.doPostAttackEffects where 1.20.6's calls doPostHurtEffects and doPostDamageEffects: a mod's
  * injection point at that call is in the method itself). The template's frames are dropped (Mixin computes them).</li>
+ * <li>{@code add-field owner name desc -}: the class gets a public static field of that name and type, never set (a
+ * 1.21 mod's FIELD point names it: 1.21's VertexFormatElement.POSITION; the converted mods read 1.21's constants
+ * through the adapters, never this field).</li>
+ * <li>{@code read-field owner name desc field}: the class's method reads the static field ("owner.name:desc") and drops
+ * the value first thing (a 1.21 mod's FIELD point there: iris's at VertexFormatElement.POSITION in BufferBuilder's
+ * begin, 1.21's constructor; the field one an add-field patch gives).</li>
  * </ul>
  * Uses ASM alone (the converter loads it from the adapters' jar).
  */
@@ -75,7 +81,7 @@ public final class ShapePatches {
             }
             String[] c = line.split("\t");
             if (c.length != 5 || !c[0].equals("add-static") && !c[0].equals("delegate-static") && !c[0].equals("inline-call")
-                    && !c[0].equals("replace-call")) {
+                    && !c[0].equals("replace-call") && !c[0].equals("add-field") && !c[0].equals("read-field")) {
                 throw new IllegalArgumentException("bad shape patch: " + line);
             }
             patches.add(new Patch(c[0], c[1], c[2], c[3], c[4]));
@@ -89,7 +95,8 @@ public final class ShapePatches {
         for (Patch p : patches) {
             if (p.owner.equals(node.name)) {
                 report.add(p.kind.equals("delegate-static") ? delegateStatic(node, p) : p.kind.equals("inline-call") ? inlineCalls(node, p)
-                        : p.kind.equals("replace-call") ? replaceCall(node, p) : addStatic(node, p));
+                        : p.kind.equals("replace-call") ? replaceCall(node, p) : p.kind.equals("add-field") ? addField(node, p)
+                        : p.kind.equals("read-field") ? readField(node, p) : addStatic(node, p));
             }
         }
         return report;
@@ -144,6 +151,41 @@ public final class ShapePatches {
     private static String[] call(String text) {
         int dot = text.lastIndexOf('.', text.indexOf('('));
         return new String[] {text.substring(0, dot), text.substring(dot + 1, text.indexOf('(')), text.substring(text.indexOf('('))};
+    }
+
+    private static String addField(ClassNode node, Patch p) {
+        if (node.fields.stream().anyMatch(f -> f.name.equals(p.name))) {
+            return p.owner + " has a field " + p.name + " already";
+        }
+        node.fields.add(new org.objectweb.asm.tree.FieldNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, p.name, p.desc, null, null));
+        return null;
+    }
+
+    /** a field as "owner.name:desc" */
+    private static String[] field(String text) {
+        int colon = text.indexOf(':');
+        int dot = text.lastIndexOf('.', colon);
+        if (colon < 0 || dot < 0) {
+            return null;
+        }
+        return new String[] {text.substring(0, dot), text.substring(dot + 1, colon), text.substring(colon + 1)};
+    }
+
+    private static String readField(ClassNode node, Patch p) {
+        String[] f = field(p.source);
+        if (f == null) {
+            return "bad field " + p.source;
+        }
+        MethodNode m = node.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc)).findFirst().orElse(null);
+        if (m == null) {
+            return p.owner + " has no " + p.name + p.desc + " to edit";
+        }
+        org.objectweb.asm.tree.InsnList read = new org.objectweb.asm.tree.InsnList();
+        read.add(new FieldInsnNode(Opcodes.GETSTATIC, f[0], f[1], f[2]));
+        read.add(new org.objectweb.asm.tree.InsnNode(f[2].equals("J") || f[2].equals("D") ? Opcodes.POP2 : Opcodes.POP));
+        m.instructions.insert(read);
+        m.maxStack = Math.max(m.maxStack, 2);
+        return null;
     }
 
     private static String replaceCall(ClassNode node, Patch p) {
@@ -342,6 +384,12 @@ public final class ShapePatches {
         boolean has = owner.methods.stream().anyMatch(m -> m.name.equals(p.name) && m.desc.equals(p.desc));
         if (p.kind.equals("replace-call")) {
             return !has ? p.owner + " has no " + p.name + p.desc + " to edit" : null;
+        }
+        if (p.kind.equals("read-field")) {
+            return !has ? p.owner + " has no " + p.name + p.desc + " to edit" : field(p.source) == null ? "bad field " + p.source : null;
+        }
+        if (p.kind.equals("add-field")) {
+            return owner.fields.stream().anyMatch(f -> f.name.equals(p.name)) ? p.owner + " has a field " + p.name + " already" : null;
         }
         if (p.kind.equals("inline-call")) {
             if (!has) {

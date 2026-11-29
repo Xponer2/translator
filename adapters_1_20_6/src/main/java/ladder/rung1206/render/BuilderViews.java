@@ -23,7 +23,8 @@ import com.mojang.blaze3d.vertex.VertexFormatElement;
  *
  * <p>A mod's write of {@code vertexPointer} or {@code elementsToFill} is kept for the vertex it was made at (the
  * builder's write position and vertex count then): reading it back gives the written value until the builder moves on.
- * No carried type here (see BuilderBuffers for the byte buffer).
+ * No carried type here (see BuilderBuffers for the byte buffer). A builder with 1.21's own lifecycle (VertexLifecycle: iris
+ * loaded) has these fields as its state: the views read and write that.
  */
 public final class BuilderViews {
     /** a mod's writes at one write position: the pointer and the mask it set (or none) */
@@ -94,6 +95,9 @@ public final class BuilderViews {
 
     /** 1.21's {@code vertexPointer}: the address of the vertex being written (the last one between vertices), or -1 */
     public static long vertexPointer(BufferBuilder builder) {
+        if ((Object) builder instanceof VertexLifecycle lifecycle) {
+            return lifecycle.ladder$vertexPointer();
+        }
         Written w = written(builder, false);
         if (w != null && w.hasPointer) {
             return w.pointer;
@@ -108,6 +112,10 @@ public final class BuilderViews {
 
     /** a write of {@code vertexPointer}: kept, and read back, while the builder stays at this vertex */
     public static void setVertexPointer(BufferBuilder builder, long pointer) {
+        if ((Object) builder instanceof VertexLifecycle lifecycle) {
+            lifecycle.ladder$setVertexPointer(pointer);
+            return;
+        }
         Written w = written(builder, true);
         synchronized (BuilderViews.class) {
             w.hasPointer = true;
@@ -117,6 +125,9 @@ public final class BuilderViews {
 
     /** 1.21's {@code elementsToFill}: the masks of the format's elements not yet written in this vertex (none between) */
     public static int elementsToFill(BufferBuilder builder) {
+        if ((Object) builder instanceof VertexLifecycle lifecycle) {
+            return lifecycle.ladder$elementsToFill();
+        }
         Written w = written(builder, false);
         if (w != null && w.hasMask) {
             return w.mask;
@@ -141,6 +152,11 @@ public final class BuilderViews {
      * at this vertex (the mod writes those elements at the pointer itself)
      */
     public static void setElementsToFill(BufferBuilder builder, int mask) {
+        if ((Object) builder instanceof VertexLifecycle lifecycle) {
+            // (1.21's own field: the lifecycle module's state)
+            lifecycle.ladder$setElementsToFill(mask);
+            return;
+        }
         if (mask == 0) {
             builder.elementIndex = 0;
             builder.currentElement = builder.format == null ? null : builder.format.getElements().get(0);
