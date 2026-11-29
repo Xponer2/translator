@@ -51,3 +51,6 @@ add-static	net/minecraft/world/item/enchantment/EnchantmentHelper	lambda$process
 # constants through the adapters)
 add-field	com/mojang/blaze3d/vertex/VertexFormatElement	POSITION	Lcom/mojang/blaze3d/vertex/VertexFormatElement;	-
 read-field	com/mojang/blaze3d/vertex/BufferBuilder	begin	(Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;Lcom/mojang/blaze3d/vertex/VertexFormat;)V	com/mojang/blaze3d/vertex/VertexFormatElement.POSITION:Lcom/mojang/blaze3d/vertex/VertexFormatElement;
+# 1.21's full chunk task's lambda (fabric's lifecycle events aim at its end; 1.20.6's ChunkMap hands its full chunk
+# through it: FullChunkMixin)
+add-static	net/minecraft/world/level/chunk/status/ChunkStatusTasks	lambda$full$2	(Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/chunk/status/WorldGenContext;Lnet/minecraft/server/level/ChunkHolder;)Lnet/minecraft/world/level/chunk/ChunkAccess;	ladder/rung1206/chunk/ChunkStatusTasksAdded

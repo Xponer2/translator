@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Mixin;
  */
 @Mixin(targets = {"net.minecraft.world.item.enchantment.EnchantmentHelper", "net.minecraft.locale.Language", "net.minecraft.world.item.HoneycombItem",
         "net.minecraft.world.entity.player.Player",
-        "net.minecraft.server.level.ServerPlayer"}, priority = 1)
+        "net.minecraft.server.level.ServerPlayer",
+        "net.minecraft.world.level.chunk.status.ChunkStatusTasks"}, priority = 1)
 abstract class ShapeTargetsMixin {
 }

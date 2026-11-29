@@ -120,8 +120,11 @@ public final class DataMapHooks {
     }
 
     public static Block getFirst(Block block) {
+        // (a data pack's chain may come back to a block it passed: the walk stops there)
+        java.util.Set<Block> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        seen.add(block);
         Block first = block;
-        for (Block previous = getPreviousOxidizedStage(block); previous != null; previous = getPreviousOxidizedStage(previous)) {
+        for (Block previous = getPreviousOxidizedStage(block); previous != null && seen.add(previous); previous = getPreviousOxidizedStage(previous)) {
             first = previous;
         }
         return first;

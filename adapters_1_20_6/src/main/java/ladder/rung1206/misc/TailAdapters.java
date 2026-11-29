@@ -165,13 +165,13 @@ public final class TailAdapters {
         raider.applyRaidBuffs(wave, captain);
     }
 
-    /** 1.21's {@code AttributeMap.attributesToSync} and {@code attributesToUpdate}: 1.20.6's one set of dirty attributes */
+    /** 1.21's {@code AttributeMap.attributesToSync} and {@code attributesToUpdate}: kept apart on 1.20.6's map (AttributeMapSetsMixin) */
     public static java.util.Set<net.minecraft.world.entity.ai.attributes.AttributeInstance> attributesToSync(net.minecraft.world.entity.ai.attributes.AttributeMap map) {
-        return map.getDirtyAttributes();
+        return ((AttributeSets) map).ladder$attributesToSync();
     }
 
     public static java.util.Set<net.minecraft.world.entity.ai.attributes.AttributeInstance> attributesToUpdate(net.minecraft.world.entity.ai.attributes.AttributeMap map) {
-        return map.getDirtyAttributes();
+        return ((AttributeSets) map).ladder$attributesToUpdate();
     }
 
     /** 1.21's {@code modifiers.forEach(group, action)}: the entries of exactly that slot group */
@@ -213,6 +213,10 @@ public final class TailAdapters {
 
     /** 1.21's {@code ShapedRecipePattern.symmetrical}: the pattern reads the same mirrored */
     public static boolean symmetrical(net.minecraft.world.item.crafting.ShapedRecipePattern pattern) {
+        Boolean set = SYMMETRY_SET.get(pattern);
+        if (set != null) {
+            return set;
+        }
         int width = pattern.width(), height = pattern.height();
         net.minecraft.core.NonNullList<net.minecraft.world.item.crafting.Ingredient> ingredients = pattern.ingredients();
         for (int y = 0; y < height; y++) {
@@ -270,15 +274,24 @@ public final class TailAdapters {
         return tool;
     }
 
-    /** a mod's write of the pattern's symmetry: 1.20.6 computes it from the pattern (nothing to keep) */
+    /** the symmetry a mod set on a pattern (1.20.6's pattern hasn't the field): its reads give it back */
+    private static final java.util.Map<net.minecraft.world.item.crafting.ShapedRecipePattern, Boolean> SYMMETRY_SET =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** a mod's write of the pattern's symmetry */
     public static void setSymmetrical(net.minecraft.world.item.crafting.ShapedRecipePattern pattern, boolean symmetrical) {
+        SYMMETRY_SET.put(pattern, symmetrical);
     }
 
-    /** a mod's swap of the attribute sets (lithium's faster sets): 1.20.6 keeps its own one set (nothing to swap) */
+    /** a mod's swap of the attribute sets (lithium's faster sets): the map uses the new set from then on */
+    @SuppressWarnings("unchecked")
     public static void setAttributesToSync(net.minecraft.world.entity.ai.attributes.AttributeMap map, java.util.Set<?> set) {
+        ((AttributeSets) map).ladder$setAttributesToSync((java.util.Set<net.minecraft.world.entity.ai.attributes.AttributeInstance>) set);
     }
 
+    @SuppressWarnings("unchecked")
     public static void setAttributesToUpdate(net.minecraft.world.entity.ai.attributes.AttributeMap map, java.util.Set<?> set) {
+        ((AttributeSets) map).ladder$setAttributesToUpdate((java.util.Set<net.minecraft.world.entity.ai.attributes.AttributeInstance>) set);
     }
 
     /** NeoForge 21's {@code block.getExpDrop(state, level, pos, blockEntity, breaker, tool)}: 20.6's of the tool's fortune and silk touch */
@@ -334,21 +347,21 @@ public final class TailAdapters {
         };
     }
 
-    /** 1.21's {@code PaintingVariant.DIRECT_CODEC}: by name, 1.20.6's painting variants being a built-in registry */
+    /**
+     * 1.21's {@code PaintingVariant.DIRECT_CODEC}: its width and height in blocks and its asset id (1.20.6's variant is its
+     * size in pixels, its registry name the asset; a decoded variant is a value, not registered: 1.20.6 has no data
+     * pack paintings).
+     */
     public static com.mojang.serialization.Codec<net.minecraft.world.entity.decoration.PaintingVariant> paintingVariantDirectCodec() {
-        return net.minecraft.core.registries.BuiltInRegistries.PAINTING_VARIANT.byNameCodec();
+        return com.mojang.serialization.codecs.RecordCodecBuilder.create(i -> i.group(
+                net.minecraft.util.ExtraCodecs.intRange(1, 16).fieldOf("width").forGetter(v -> v.getWidth() / 16),
+                net.minecraft.util.ExtraCodecs.intRange(1, 16).fieldOf("height").forGetter(v -> v.getHeight() / 16),
+                net.minecraft.resources.ResourceLocation.CODEC.fieldOf("asset_id").forGetter(v -> {
+                    net.minecraft.resources.ResourceLocation key = net.minecraft.core.registries.BuiltInRegistries.PAINTING_VARIANT.getKey(v);
+                    return key != null ? key : new net.minecraft.resources.ResourceLocation("minecraft", "kebab");
+                })).apply(i, (width, height, asset) -> new net.minecraft.world.entity.decoration.PaintingVariant(width * 16, height * 16)));
     }
 
-    /** 1.21's music discs 1.20.6 hasn't (Precipice, Creator, its music box version): the nearest disc it has */
-    public static net.minecraft.world.item.Item musicDiscPrecipice() {
-        return net.minecraft.world.item.Items.MUSIC_DISC_OTHERSIDE;
-    }
 
-    public static net.minecraft.world.item.Item musicDiscCreator() {
-        return net.minecraft.world.item.Items.MUSIC_DISC_PIGSTEP;
-    }
 
-    public static net.minecraft.world.item.Item musicDiscCreatorMusicBox() {
-        return net.minecraft.world.item.Items.MUSIC_DISC_PIGSTEP;
-    }
 }

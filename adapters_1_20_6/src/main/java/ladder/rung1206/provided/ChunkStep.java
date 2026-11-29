@@ -16,7 +16,8 @@ public final class ChunkStep {
     private final ChunkStatus targetStatus;
     private final int blockStateWriteRadius;
 
-    private ChunkStep(ChunkStatus targetStatus, int blockStateWriteRadius) {
+    /** (1.21's constructor of its dependencies and task too: the K row keeps the status and the radius) */
+    public ChunkStep(ChunkStatus targetStatus, int blockStateWriteRadius) {
         this.targetStatus = targetStatus;
         this.blockStateWriteRadius = blockStateWriteRadius;
     }
