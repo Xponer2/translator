@@ -41,6 +41,11 @@
 # W <class> <lower class>                     a class whose code is another class's below: a mixin into it lands on
 #                                             the lower class (its injectors' methods by M rows, their handlers'
 #                                             values by A rows); the mods' other uses of the class aren't moved
+# Y <owner> <name> <shim class>               a member the bottom version hasn't that mods reach by reflection (its
+#                                             class and name as constants; "<class>": Class.forName of the class's
+#                                             name): the lookup goes to the shim class's method of the same name, and
+#                                             in a class that looks one up, Method.invoke and Field.get/set go there
+#                                             too (the shim answers its members, anything else as it is)
 # NeoForge 21.1's supportsEnchantment (1.21 asks Enchantment.canEnchant at the anvil, enchant_randomly and /enchant)
 # 1.21's DeltaTracker (the frame's time): the client's own from 1.20.6's timer; a partial tick where 1.20.6 passes one
 P	net/minecraft/client/DeltaTracker	ladder/rung1206/provided/DeltaTracker
@@ -833,3 +838,9 @@ K	net/minecraft/resources/RegistryDataLoader$RegistryData	(Lnet/minecraft/resour
 X	net/minecraft/resources/RegistryDataLoader$RegistryData	requiredNonEmpty	()Z	ladder/rung1206/misc/TailAdapters	requiredNonEmpty
 # NeoForge 21's choice of the player an experience orb follows (posted where 1.20.6 takes the nearest: XpOrbTargetingMixin)
 P	net/neoforged/neoforge/entity/XpOrbTargetingEvent	ladder/rung1206/provided/event/XpOrbTargetingEvent
+# FML 4's config members mods reach by reflection (moonlight's and modelfix's config holders, Zeta's config watcher):
+# FML 3's config loading, data and events (fml/Fml4Members), FML 4's LoadedConfig as LoadedConfig4
+Y	net/neoforged/fml/config/ConfigTracker	loadConfig	ladder/rung1206/fml/ReflectionShims
+Y	net/neoforged/fml/config/ModConfig	setConfig	ladder/rung1206/fml/ReflectionShims
+Y	net/neoforged/fml/config/ModConfig	lock	ladder/rung1206/fml/ReflectionShims
+Y	net/neoforged/fml/config/LoadedConfig	<class>	ladder/rung1206/fml/ReflectionShims

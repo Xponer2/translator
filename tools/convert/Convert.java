@@ -514,12 +514,28 @@ public class Convert {
             "java/lang/Class.getDeclaredMethod", "java/lang/Class.getMethod", "java/lang/Class.getDeclaredField", "java/lang/Class.getField");
 
     /**
+     * Y rows: a member the bottom version hasn't (owner.name, the upper names; owner.{@code <class>} for a class) that
+     * mods reach by reflection, and the adapters' class that answers for it
+     */
+    static final Map<String, String> reflectionShims = new HashMap<>();
+
+    /** the reflective uses a shim class takes over (its static method of that name; the receiver first) */
+    static final Map<String, String> SHIM_USES = Map.of(
+            "java/lang/reflect/Method.invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;", "invoke",
+            "java/lang/reflect/Field.get(Ljava/lang/Object;)Ljava/lang/Object;", "get",
+            "java/lang/reflect/Field.set(Ljava/lang/Object;Ljava/lang/Object;)V", "set");
+
+    /**
      * A mod that reaches a game or loader member by reflection (its class and name as constants) gets past the walk:
      * when the bottom version has no member of that name in that class (or its supertypes), it fails when it runs
-     * (NoSuchMethodException), so it is a problem like a missing reference.
+     * (NoSuchMethodException), so it is a problem like a missing reference. A member a Y row names is the adapters'
+     * shim's: the lookup goes to the shim's method of the same name (static, a Class getter's receiver first), as does
+     * Class.forName of a class a row names; in a class that looks one up, the reflective uses go there too (the shim
+     * calls its own members with the receiver, anything else as the mod would).
      */
     static void checkReflection(ClassNode node) {
         Stage0.Version bottom = versions.get(versions.size() - 1);
+        String shim = null;
         for (MethodNode m : node.methods) {
             String owner = null, name = null;
             for (AbstractInsnNode insn : m.instructions) {
@@ -532,9 +548,29 @@ public class Convert {
                     } else if (ldc.cst instanceof String text && owner != null && name == null) {
                         name = text;
                     }
+                } else if (insn instanceof MethodInsnNode call && call.owner.equals("java/lang/Class") && call.name.equals("forName")
+                        && call.desc.equals("(Ljava/lang/String;)Ljava/lang/Class;")) {
+                    if (call.getPrevious() instanceof LdcInsnNode ldc && ldc.cst instanceof String className) {
+                        String target = reflectionShims.get(className.replace('.', '/') + ".<class>");
+                        if (target != null) {
+                            call.owner = target;
+                            shim = target;
+                        }
+                    }
+                    owner = null;
+                    name = null;
                 } else if (insn instanceof MethodInsnNode call && REFLECTION.contains(call.owner + "." + call.name)) {
+                    String target = owner != null && name != null ? reflectionShims.get(owner + "." + name) : null;
+                    if (target != null) {
+                        if (call.getOpcode() != Opcodes.INVOKESTATIC) {
+                            call.desc = "(L" + call.owner + ";" + call.desc.substring(1);
+                            call.setOpcode(Opcodes.INVOKESTATIC);
+                        }
+                        call.owner = target;
+                        call.itf = false;
+                        shim = target;
                     // a lookup in a try that catches its failure is the mod's own fallback (a mod for several versions)
-                    if (owner != null && name != null && (Stage0.platform(owner) || owner.startsWith("net/neoforged/fml/")) && !caught(m, call)) {
+                    } else if (owner != null && name != null && (Stage0.platform(owner) || owner.startsWith("net/neoforged/fml/")) && !caught(m, call)) {
                         String lower = lowerOwnerName(versions.get(level), bottom, owner);
                         // a member the mod's own version hasn't either is the mod's dead path there too (it fails the same natively)
                         if (bottom.classes.containsKey(lower) && !hasMemberNamed(bottom, lower, name) && hasMemberNamed(versions.get(level), owner, name)) {
@@ -543,6 +579,21 @@ public class Convert {
                     }
                     owner = null;
                     name = null;
+                }
+            }
+        }
+        if (shim != null) {
+            for (MethodNode m : node.methods) {
+                for (AbstractInsnNode insn : m.instructions) {
+                    if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKEVIRTUAL) {
+                        String use = SHIM_USES.get(call.owner + "." + call.name + call.desc);
+                        if (use != null) {
+                            call.desc = "(L" + call.owner + ";" + call.desc.substring(1);
+                            call.setOpcode(Opcodes.INVOKESTATIC);
+                            call.owner = shim;
+                            call.name = use;
+                        }
+                    }
                 }
             }
         }
@@ -1668,6 +1719,9 @@ public class Convert {
                     case "T" -> pointRetargets.put(c[1] + "." + c[2] + " " + c[3], c[4]);
                     // a class carried down whose registering (its bootstrap into a registry) the adapters run
                     case "B" -> bootstrapped.add(c[1]);
+                    // a member the bottom version hasn't that mods reach by reflection: the adapters' shim class answers
+                    // the lookups ("<class>": Class.forName of the class's name) and, in a class that looks one up, the uses
+                    case "Y" -> reflectionShims.put(c[1] + "." + c[2], c[3]);
                     default -> throw new IOException("unknown rule " + line);
                 }
             }
