@@ -6436,6 +6436,13 @@ public class Convert {
                     results.add(end.name() + end.desc());
                     continue;
                 }
+                if (below != null && !lowerDefaults.containsKey(o + "." + mName + " " + mDesc) && adapterAddsMethod(below, mName, remapper.mapMethodDesc(mDesc))) {
+                    // a method an adapters' mixin gives the bottom class in the upper shape, no row bridging it (NeoForge
+                    // 21's Camera.setRotation(yaw, pitch, roll), which 1.20.6's camera calls then): the injector's target
+                    results.add(mName + (desc != null ? remapper.mapMethodDesc(mDesc) : ""));
+                    qualified.add(mName + remapper.mapMethodDesc(mDesc));
+                    continue;
+                }
                 Stage0.Ref hook = currentHandler == null ? null : hookBelow(o, mName, mDesc);
                 if (hook != null) {
                     // the same hook below with other parameters and no call bridge (1.21's GameRenderer.render(DeltaTracker, Z)
@@ -6504,11 +6511,6 @@ public class Convert {
             // a method the adapters' shape patches give the bottom class (and its game calls): the mixin's point there
             return "L" + remapper.map(owner) + ";" + rest;
         }
-        if (!field && !name.equals("<init>") && adapterAddsMethod(remapper.map(owner), remapper.mapMethodName(owner, name, desc), remapper.mapMethodDesc(desc))) {
-            // a method an adapters' mixin gives the bottom class in the upper shape (and its game calls: NeoForge 21's
-            // Camera.setRotation(yaw, pitch, roll), which 1.20.6's camera setup calls then): the mixin's point there
-            return "L" + remapper.map(owner) + ";" + remapper.mapMethodName(owner, name, desc) + remapper.mapMethodDesc(desc);
-        }
         String newName;
         if (name.equals("<init>")) {
             validateConstructor(owner, desc);
@@ -6525,6 +6527,12 @@ public class Convert {
                 handlerFixes.add(new HandlerFix(currentHandler[0], currentHandler[1], currentHandler[2], currentHandler[3],
                         remapper.mapMethodDesc(desc), end, true));
                 return "L" + remapper.map(owner) + ";" + end.name() + end.desc();
+            }
+            if (!field && !lowerDefaults.containsKey(owner + "." + name + " " + desc)
+                    && adapterAddsMethod(remapper.map(owner), remapper.mapMethodName(owner, name, desc), remapper.mapMethodDesc(desc))) {
+                // a method an adapters' mixin gives the bottom class in the upper shape, no row bridging it (NeoForge 21's
+                // Camera.setRotation(yaw, pitch, roll), which 1.20.6's camera setup calls then): the mixin's point there
+                return "L" + remapper.map(owner) + ";" + remapper.mapMethodName(owner, name, desc) + remapper.mapMethodDesc(desc);
             }
             Stage0.Ref hook = field || currentHandler == null ? null : hookBelow(owner, name, desc);
             if (hook != null) {
