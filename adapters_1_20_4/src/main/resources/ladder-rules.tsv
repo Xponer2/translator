@@ -615,3 +615,16 @@ X	net/neoforged/neoforgespi/language/IModInfo	getVersion	()Lorg/apache/maven/art
 X	net/minecraft/WorldVersion	getName	()Ljava/lang/String;	ladder/adapter/GameVersions	versionName
 X	net/neoforged/fml/loading/VersionInfo	mcVersion	()Ljava/lang/String;	ladder/adapter/GameVersions	mcVersion
 X	net/neoforged/fml/loading/VersionInfo	neoForgeVersion	()Ljava/lang/String;	ladder/adapter/GameVersions	neoForgeVersion
+# NeoForge 21's fluid ingredients (NeoForge 20.4 has none): the adapters' own, their type registry
+P	net/neoforged/neoforge/fluids/crafting/FluidIngredient	ladder/adapter/provided/fluid/FluidIngredient
+P	net/neoforged/neoforge/fluids/crafting/FluidIngredientType	ladder/adapter/provided/fluid/FluidIngredientType
+P	net/neoforged/neoforge/fluids/crafting/SingleFluidIngredient	ladder/adapter/provided/fluid/SingleFluidIngredient
+P	net/neoforged/neoforge/fluids/crafting/TagFluidIngredient	ladder/adapter/provided/fluid/TagFluidIngredient
+P	net/neoforged/neoforge/fluids/crafting/CompoundFluidIngredient	ladder/adapter/provided/fluid/CompoundFluidIngredient
+P	net/neoforged/neoforge/fluids/crafting/DifferenceFluidIngredient	ladder/adapter/provided/fluid/DifferenceFluidIngredient
+P	net/neoforged/neoforge/fluids/crafting/IntersectionFluidIngredient	ladder/adapter/provided/fluid/IntersectionFluidIngredient
+P	net/neoforged/neoforge/fluids/crafting/EmptyFluidIngredient	ladder/adapter/provided/fluid/EmptyFluidIngredient
+P	net/neoforged/neoforge/fluids/crafting/DataComponentFluidIngredient	ladder/adapter/provided/fluid/DataComponentFluidIngredient
+P	net/neoforged/neoforge/fluids/crafting/SizedFluidIngredient	ladder/adapter/provided/fluid/SizedFluidIngredient
+F	net/neoforged/neoforge/registries/NeoForgeRegistries	FLUID_INGREDIENT_TYPES	Lnet/minecraft/core/Registry;	ladder/adapter/provided/fluid/FluidIngredientTypes	registry
+F	net/neoforged/neoforge/registries/NeoForgeRegistries$Keys	FLUID_INGREDIENT_TYPES	Lnet/minecraft/resources/ResourceKey;	ladder/adapter/provided/fluid/FluidIngredientTypes	key

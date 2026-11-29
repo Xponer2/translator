@@ -22,6 +22,8 @@ public final class LadderAdapters {
         ladder.adapter.loot.SetComponentsFunction.register(modBus);
         ladder.adapter.component.ItemAttributes.register();
         ladder.adapter.network.PayloadBridge.register(modBus);
+        // NeoForge 21's fluid ingredients (20.4 has none): their type registry and types
+        ladder.adapter.provided.fluid.FluidIngredientTypes.register(modBus);
         if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             // the frame's time for the trackers made of a partial tick
             ladder.adapter.provided.DeltaTracker.Client.timer = ladder.adapter.render.RenderAdapters.TIMER;
