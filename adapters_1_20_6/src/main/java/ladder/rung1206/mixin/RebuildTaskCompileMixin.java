@@ -60,6 +60,25 @@ abstract class RebuildTaskCompileMixin {
         throw new AssertionError();
     }
 
+    /** a rebuilt section's compiled state set through 1.21's setCompiled (RenderSectionCompiledMixin: physics-mod's point) */
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "lambda$doTask$1", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+            target = "Ljava/util/concurrent/atomic/AtomicReference;set(Ljava/lang/Object;)V"))
+    private void ladder$setCompiled(java.util.concurrent.atomic.AtomicReference<?> compiled, Object section) {
+        ((ladder.rung1206.render.RenderSectionAdded) (Object) this.this$1).setCompiled((SectionRenderDispatcher.CompiledSection) section);
+    }
+
+    /** (setCompiled resets the cancel count itself) */
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "lambda$doTask$1", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+            target = "Ljava/util/concurrent/atomic/AtomicInteger;set(I)V"))
+    private void ladder$cancelCountInSetCompiled(java.util.concurrent.atomic.AtomicInteger count, int value) {
+    }
+
+    /** (setCompiled tells the level renderer itself) */
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "lambda$doTask$1", at = @org.spongepowered.asm.mixin.injection.At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;addRecentlyCompiledSection(Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection;)V"))
+    private void ladder$recentInSetCompiled(net.minecraft.client.renderer.LevelRenderer renderer, SectionRenderDispatcher.RenderSection section) {
+    }
+
     /** 1.21's getOrBeginLayer(map, pack, type): the type's builder, begun the first time */
     BufferBuilder getOrBeginLayer(Map<RenderType, BufferBuilder> map, SectionBufferBuilderPack pack, RenderType type) {
         BufferBuilder builder = map.get(type);

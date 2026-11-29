@@ -1908,7 +1908,7 @@ public class Convert {
                             supers.add(0, node.superName);
                         }
                         adapterSupers.put(node.name, supers);
-                        if (supers.stream().anyMatch(s -> s.startsWith(CARRIED))) {
+                        if (supers.stream().anyMatch(t -> t.startsWith(CARRIED))) {
                             // (it loads only on a pack whose mods name that carried class: never on a vanilla path, rt47)
                             System.out.println("note: adapters class " + node.name + " extends or implements a carried class " + supers);
                         }
