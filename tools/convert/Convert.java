@@ -6486,6 +6486,18 @@ public class Convert {
                     a.values.set(i + 1, retarget);
                     continue;
                 }
+                int newKind = a.values.indexOf("value");
+                String[] asCall = newKind >= 0 && newKind % 2 == 0 && "NEW".equals(a.values.get(newKind + 1)) && currentHandler != null
+                        && WRAP_OPERATION.equals(currentHandler[3]) ? newAsCall(target) : null;
+                if (asCall != null) {
+                    // 1.21's new X(a, b, c) where 1.20.6's code calls a method on an X it has (an M row of the
+                    // constructor, an A row's plan of its arguments: new BufferBuilder(bytes, mode, format) is
+                    // builder.begin(mode, format)): the point is that call, the handler wrapped (newAsCallFixes)
+                    a.values.set(newKind + 1, "INVOKE");
+                    a.values.set(i + 1, "L" + remapper.map(asCall[0]) + ";" + asCall[2] + remapper.mapMethodDesc(asCall[3]));
+                    newAsCallFixes.add(new String[] {currentHandler[0], currentHandler[1], currentHandler[2], asCall[0], asCall[1], asCall[3], asCall[4]});
+                    continue;
+                }
                 String made = FACTORY_NEW.get(target);
                 int kind = a.values.indexOf("value");
                 if (made != null && kind >= 0 && kind % 2 == 0 && ("INVOKE".equals(a.values.get(kind + 1)) || "INVOKE_ASSIGN".equals(a.values.get(kind + 1)))
@@ -7011,7 +7023,131 @@ public class Convert {
      * begin with the target's: a wrapper of the lower types takes the annotations, converts the values up and calls the
      * handler (which keeps its name and descriptor, so the mixin's own calls of it still link). The rest are problems.
      */
+    /** the handlers of a NEW point that became a call below: class, name, desc, owner, constructor desc, lower desc, plan */
+    static final List<String[]> newAsCallFixes = new ArrayList<>();
+
+    /**
+     * A NEW target "(args)Lowner;" whose constructor is an instance method below (an M row of {@code <init>} and the A row
+     * of that method giving the constructor's arguments from the lower call's): owner, constructor desc, the lower
+     * method's name and desc, the plan. Null otherwise.
+     */
+    static String[] newAsCall(String target) {
+        String owner, args;
+        if (target.startsWith("(") && target.contains(")L") && target.endsWith(";")) {
+            owner = target.substring(target.indexOf(")L") + 2, target.length() - 1);
+            args = target.substring(0, target.indexOf(')') + 1);
+        } else {
+            return null;
+        }
+        String ctor = args + "V";
+        for (String[] m : memberMoves) {
+            if (!m[0].equals(owner) || !m[1].equals("<init>") || !m[2].equals(ctor) || m[3].equals("<init>")) {
+                continue;
+            }
+            for (String[] a : argumentPlans) {
+                if (a[0].equals(owner) && a[1].equals(m[3]) && a[3].equals(m[4]) && a[2].equals(m[4].isEmpty() ? null : args + m[4].substring(m[4].indexOf(')') + 1))) {
+                    return new String[] {owner, ctor, m[3], m[4], a[4]};
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The wrappers of the NEW points that became calls (newAsCallFixes): the wrapper takes the lower call's receiver and
+     * arguments, its Operation (and what the handler captures after), makes the constructor's arguments by the plan (the
+     * first from the receiver) and calls the handler with an operation that makes "the new object" by the lower call
+     * (Conversions.newByCall); the handler's result (that object) is dropped. The injector moves to the wrapper.
+     */
+    static void applyNewAsCallFixes(String original, ClassNode out) {
+        for (Iterator<String[]> it = newAsCallFixes.iterator(); it.hasNext();) {
+            String[] f = it.next();
+            if (!f[0].equals(original)) {
+                continue;
+            }
+            it.remove();
+            String hDesc = remapper.mapMethodDesc(f[2]);
+            MethodNode h = out.methods.stream().filter(x -> x.name.equals(f[1]) && x.desc.equals(hDesc)).findFirst().orElse(null);
+            String owner = remapper.map(f[3]);
+            Type[] up = Type.getArgumentTypes(remapper.mapMethodDesc(f[4]));
+            Type[] low = Type.getArgumentTypes(remapper.mapMethodDesc(f[5]));
+            Type lowRet = Type.getReturnType(remapper.mapMethodDesc(f[5]));
+            String[] plan = f[6].split(" ");
+            if (h == null) {
+                problem("mixin handler " + f[1] + f[2] + " of a NEW point that is a call below: not found (" + original + ")");
+                continue;
+            }
+            Type[] hp = Type.getArgumentTypes(h.desc);
+            boolean shapeFits = hp.length > up.length && hp[up.length].getSort() == Type.OBJECT && hp[up.length].getInternalName().equals(OPERATION)
+                    && plan.length == up.length && lowRet.getSort() == Type.VOID;
+            for (int k = 1; shapeFits && k < plan.length; k++) {
+                // (the arguments after the first are the lower call's, in order: the operation passes them on as they are)
+                shapeFits = plan[k].equals("$" + (k - 1)) && k - 1 < low.length && low[k - 1].equals(up[k]);
+            }
+            if (!shapeFits || plan[0].startsWith("$")) {
+                problem("mixin handler " + f[1] + f[2] + " of a NEW point that is a call below: no wrapper for its shape (" + original + ")");
+                continue;
+            }
+            Type[] tail = Arrays.copyOfRange(hp, up.length + 1, hp.length);
+            Type[] wrapped = new Type[1 + low.length + 1 + tail.length];
+            wrapped[0] = Type.getObjectType(owner);
+            System.arraycopy(low, 0, wrapped, 1, low.length);
+            wrapped[1 + low.length] = Type.getObjectType(OPERATION);
+            System.arraycopy(tail, 0, wrapped, 2 + low.length, tail.length);
+            MethodNode g = new MethodNode(h.access, "ladder$wrap$" + h.name, Type.getMethodDescriptor(Type.VOID_TYPE, wrapped), null,
+                    h.exceptions.toArray(new String[0]));
+            g.visibleAnnotations = h.visibleAnnotations;
+            g.invisibleAnnotations = h.invisibleAnnotations;
+            int[] placeOf = new int[hp.length];
+            for (int k = 0; k < hp.length; k++) {
+                placeOf[k] = k < up.length ? -1 : k == up.length ? 1 + low.length : 2 + low.length + (k - up.length - 1);
+            }
+            g.visibleParameterAnnotations = moveParameterAnnotations(h.visibleParameterAnnotations, placeOf, wrapped.length);
+            g.invisibleParameterAnnotations = moveParameterAnnotations(h.invisibleParameterAnnotations, placeOf, wrapped.length);
+            h.visibleAnnotations = null;
+            h.invisibleAnnotations = null;
+            h.visibleParameterAnnotations = null;
+            h.invisibleParameterAnnotations = null;
+            boolean isStatic = (h.access & Opcodes.ACC_STATIC) != 0;
+            InsnList code = g.instructions;
+            int slot = 0;
+            if (!isStatic) {
+                code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                slot = 1;
+            }
+            int[] slots = new int[wrapped.length];
+            for (int k = 0; k < wrapped.length; k++) {
+                slots[k] = slot;
+                slot += wrapped[k].getSize();
+            }
+            int[] lowSlots = Arrays.copyOfRange(slots, 1, 1 + low.length);
+            for (int k = 0; k < up.length; k++) {
+                planArgument(code, plan[k], low, lowSlots, up[k], slots[0], owner);
+            }
+            code.add(new VarInsnNode(Opcodes.ALOAD, slots[1 + low.length]));
+            code.add(new VarInsnNode(Opcodes.ALOAD, slots[0]));
+            String byCall = "(L" + OPERATION + ";Ljava/lang/Object;)L" + OPERATION + ";";
+            checkAdapter(CONVERSIONS, "newByCall", byCall, "a NEW point's operation of " + h.name);
+            code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "newByCall", byCall, false));
+            for (int k = 2 + low.length; k < wrapped.length; k++) {
+                code.add(new VarInsnNode(wrapped[k].getOpcode(Opcodes.ILOAD), slots[k]));
+            }
+            boolean privateHandler = (h.access & Opcodes.ACC_PRIVATE) != 0;
+            code.add(new MethodInsnNode(isStatic ? Opcodes.INVOKESTATIC : privateHandler ? Opcodes.INVOKESPECIAL : Opcodes.INVOKEVIRTUAL, out.name,
+                    h.name, h.desc, false));
+            Type hRet = Type.getReturnType(h.desc);
+            if (hRet.getSort() != Type.VOID) {
+                code.add(new InsnNode(hRet.getSize() == 2 ? Opcodes.POP2 : Opcodes.POP));
+            }
+            code.add(new InsnNode(Opcodes.RETURN));
+            g.maxLocals = slot;
+            g.maxStack = slot + 6 + 2 * up.length;
+            out.methods.add(g);
+        }
+    }
+
     static void applyHandlerFixes(String original, ClassNode out) {
+        applyNewAsCallFixes(original, out);
         List<HandlerFix> fixes = new ArrayList<>();
         for (Iterator<HandlerFix> it = handlerFixes.iterator(); it.hasNext();) {
             HandlerFix f = it.next();

@@ -283,6 +283,22 @@ public final class Conversions {
     }
 
     /**
+     * A @WrapOperation of 1.21's {@code new X(a, b, c)} where 1.20.6's code calls a method on an X it has
+     * ({@code builder.begin(b, c)}): the operation the handler gets makes "the new object" by calling the lower method on
+     * that object (its first upper argument stands for the object: the A row's plan gives it from the object) and gives
+     * the object back.
+     */
+    public static com.llamalad7.mixinextras.injector.wrapoperation.Operation<Object> newByCall(
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<?> lower, Object made) {
+        return args -> {
+            Object[] call = args.clone();
+            call[0] = made;
+            lower.call(call);
+            return made;
+        };
+    }
+
+    /**
      * an upper Operation of a lower call that gives a result the upper one hasn't (void above): the handler's bridge gives
      * back the lower result it kept (the converter's value bridge of a @WrapOperation)
      */
