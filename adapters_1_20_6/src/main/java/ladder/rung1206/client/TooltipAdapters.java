@@ -28,11 +28,24 @@ import net.neoforged.neoforge.common.NeoForge;
  * gatherTooltipComponents (an M row: the mods' points in FromElements are there, after the same elements are made).
  */
 public final class TooltipAdapters {
+    /** a caller's elements while 20.6's gathering of their texts runs (the texts list made of them, the elements) */
+    private record Caller(List<? extends FormattedText> texts, List<Either<FormattedText, TooltipComponent>> elements) {
+    }
+
+    private static final ThreadLocal<Caller> CALLER = new ThreadLocal<>();
+
     private TooltipAdapters() {
     }
 
-    /** FromElements' elements of 20.6's texts and item component (an A row's plan): the same list 20.6 makes */
+    /**
+     * FromElements' elements of 20.6's texts and item component (an A row's plan): the caller's own list when 1.21's
+     * FromElements was called with it (TooltipAdapters made these texts of it), else the same list 20.6 makes
+     */
     public static List<Either<FormattedText, TooltipComponent>> elements(List<? extends FormattedText> texts, Optional<TooltipComponent> component) {
+        Caller caller = CALLER.get();
+        if (caller != null && caller.texts() == texts) {
+            return caller.elements();
+        }
         List<Either<FormattedText, TooltipComponent>> elements = new ArrayList<>();
         for (FormattedText text : texts) {
             elements.add(Either.left(text));
@@ -41,10 +54,18 @@ public final class TooltipAdapters {
         return elements;
     }
 
+    /** the event's elements in 20.6's gathering of these texts: the caller's own list (NeoForge 21 hands it over), else 20.6's */
+    public static List<Either<FormattedText, TooltipComponent>> eventElements(List<? extends FormattedText> texts,
+            List<Either<FormattedText, TooltipComponent>> made) {
+        Caller caller = CALLER.get();
+        return caller != null && caller.texts() == texts ? caller.elements() : made;
+    }
+
     /**
      * NeoForge 21's {@code ClientHooks.gatherTooltipComponentsFromElements(stack, elements, ...)} (an X row): elements of
      * 20.6's shape (texts, at most one component second) go through 20.6's gatherTooltipComponents, so its mods' points
-     * apply as on 21; any others are gathered the same way here (the event, then the wrapping)
+     * apply as on 21; any others are gathered the same way here (the event, then the wrapping). Either way the event gets
+     * the caller's list itself, as on 21.
      */
     public static List<ClientTooltipComponent> gatherTooltipComponentsFromElements(ItemStack stack, List<Either<FormattedText, TooltipComponent>> elements,
             int mouseX, int screenWidth, int screenHeight, Font fallbackFont) {
@@ -62,10 +83,21 @@ public final class TooltipAdapters {
             }
         }
         if (shaped && !(elements.size() == 1 && component != null)) {
-            return ClientHooks.gatherTooltipComponents(stack, texts, Optional.ofNullable(component), mouseX, screenWidth, screenHeight, fallbackFont);
+            // (the event gets the caller's list: ClientHooksTooltipElementsMixin)
+            Caller outer = CALLER.get();
+            CALLER.set(new Caller(texts, elements));
+            try {
+                return ClientHooks.gatherTooltipComponents(stack, texts, Optional.ofNullable(component), mouseX, screenWidth, screenHeight, fallbackFont);
+            } finally {
+                if (outer == null) {
+                    CALLER.remove();
+                } else {
+                    CALLER.set(outer);
+                }
+            }
         }
         Font font = ClientHooks.getTooltipFont(stack, fallbackFont);
-        RenderTooltipEvent.GatherComponents event = new RenderTooltipEvent.GatherComponents(stack, screenWidth, screenHeight, new ArrayList<>(elements), -1);
+        RenderTooltipEvent.GatherComponents event = new RenderTooltipEvent.GatherComponents(stack, screenWidth, screenHeight, elements, -1);
         NeoForge.EVENT_BUS.post(event);
         if (event.isCanceled()) {
             return List.of();

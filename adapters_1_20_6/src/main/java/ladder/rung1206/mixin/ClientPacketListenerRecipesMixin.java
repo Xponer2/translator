@@ -31,6 +31,7 @@ abstract class ClientPacketListenerRecipesMixin {
             original.call(minecraft, key, collections);
             return;
         }
-        SessionSearchTrees.client().updateRecipes(minecraft.player.getRecipeBook(), ((ClientPacketListener) (Object) this).registryAccess());
+        ClientPacketListener connection = (ClientPacketListener) (Object) this;
+        SessionSearchTrees.of(connection).updateRecipes(minecraft.player.getRecipeBook(), connection.registryAccess());
     }
 }

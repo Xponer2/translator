@@ -57,6 +57,7 @@
     "BufferBuilderRawVertexMixin",
     "MinecraftSearchTreesMixin",
     "ClientPacketListenerRecipesMixin",
+    "ClientHooksTooltipElementsMixin",
     "ClientExtensionsMixin",
     "UseDurationClientSites$HandRenderer",
     "UseDurationClientSites$Properties",

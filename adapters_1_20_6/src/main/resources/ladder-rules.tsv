@@ -109,6 +109,8 @@ O	net/neoforged/fml/config/IConfigSpec	acceptConfig	(Lnet/neoforged/fml/config/I
 X	net/neoforged/fml/ModContainer	registerConfig	(Lnet/neoforged/fml/config/ModConfig$Type;Lnet/neoforged/fml/config/IConfigSpec;)V	ladder/rung1206/fml/ConfigAdapters	registerConfig
 X	net/neoforged/fml/ModContainer	registerConfig	(Lnet/neoforged/fml/config/ModConfig$Type;Lnet/neoforged/fml/config/IConfigSpec;Ljava/lang/String;)V	ladder/rung1206/fml/ConfigAdapters	registerConfig
 X	net/neoforged/fml/config/IConfigSpec	isCorrect	(Lcom/electronwill/nightconfig/core/UnmodifiableCommentedConfig;)Z	ladder/rung1206/fml/ConfigAdapters	isCorrect
+# FML 4's spec of a config: the mod's own spec, not FML 3's wrapper of it
+X	net/neoforged/fml/config/ModConfig	getSpec	()Lnet/neoforged/fml/config/IConfigSpec;	ladder/rung1206/fml/ConfigAdapters	getSpec
 # NeoForge 21's tooltip gathering of its elements (21 splits 20.6's gatherTooltipComponents: the mods' points in
 # FromElements are there, after the same elements are made)
 X	net/neoforged/neoforge/client/ClientHooks	gatherTooltipComponentsFromElements	(Lnet/minecraft/world/item/ItemStack;Ljava/util/List;IIILnet/minecraft/client/gui/Font;)Ljava/util/List;	ladder/rung1206/client/TooltipAdapters	gatherTooltipComponentsFromElements

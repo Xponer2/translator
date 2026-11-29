@@ -74,6 +74,14 @@ public final class ByteBuffers {
         return carried() ? sharedBuffer(source) : null;
     }
 
+    /**
+     * a lower builder's byte buffer when the pack carries ByteBufferBuilder, else null (1.21's endBatch sorts with the
+     * ended builder's: the type's fixed buffer, or the shared one)
+     */
+    public static ByteBufferBuilder bytesIfCarried(BufferBuilder builder) {
+        return carried() ? bytes(builder) : null;
+    }
+
     private static volatile Boolean carried;
 
     private static boolean carried() {

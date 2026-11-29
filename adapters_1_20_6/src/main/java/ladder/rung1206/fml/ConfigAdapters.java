@@ -85,6 +85,21 @@ public final class ConfigAdapters {
         }
     }
 
+    /**
+     * FML 4's {@code config.getSpec()} (an X row): the spec its mod registered. FML 3 keeps a mod's own FML 4 spec in
+     * its wrapper (Spec4Wrapper, for FML 3's own calls); the mod gets the spec itself, as FML 4 hands it, so its
+     * comparisons with it and casts to its class hold. Unchecked: the mod's spec doesn't implement FML 3's IConfigSpec,
+     * the name FML 4's spec type has below.
+     */
+    @ladder.rung1206.shape.Unchecked
+    public static IConfigSpec<?> getSpec(ModConfig config) {
+        Object spec = config.getSpec();
+        if (spec instanceof Spec4Wrapper wrapper) {
+            return (IConfigSpec<?>) (Object) wrapper.spec();
+        }
+        return (IConfigSpec<?>) spec;
+    }
+
     /** ConfigTracker.acceptSyncedConfig(config, bytes): the server's values of a synced config */
     /** FML 4's static {@code ConfigTracker.acceptSyncedConfig(config, bytes)} */
     public static void acceptSyncedConfig(ModConfig config, byte[] bytes) {

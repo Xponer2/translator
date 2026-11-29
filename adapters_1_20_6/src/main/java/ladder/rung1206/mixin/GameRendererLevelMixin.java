@@ -28,23 +28,42 @@ abstract class GameRendererLevelMixin {
     @Unique
     private long ladder$frameNanos;
 
+    /** the frame's level render as the frame calls it, the other mods' wrappers of that call included (while it runs) */
+    @Unique
+    private Operation<Void> ladder$frameRender;
+
     @Shadow
     public abstract void renderLevel(float partialTick, long nanos);
 
     /** 1.21's renderLevel(DeltaTracker): 1.20.6's level render of the tracker's partial tick */
     public void renderLevel(DeltaTracker tracker) {
-        this.renderLevel(tracker.getGameTimeDeltaPartialTick(true), this.ladder$frameNanos);
+        float partialTick = tracker.getGameTimeDeltaPartialTick(true);
+        Operation<Void> frameRender = this.ladder$frameRender;
+        if (frameRender == null) {
+            this.renderLevel(partialTick, this.ladder$frameNanos);
+            return;
+        }
+        // (the frame's own call: through the operation, so another mod's wrapper of it inside this one still runs)
+        this.ladder$frameRender = null;
+        try {
+            frameRender.call((GameRenderer) (Object) this, partialTick, this.ladder$frameNanos);
+        } finally {
+            this.ladder$frameRender = frameRender;
+        }
     }
 
     /** the frame's level render goes through 1.21's renderLevel(DeltaTracker), with 1.20.6's partial tick and start */
     @WrapOperation(method = "render(FJZ)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(FJ)V"))
     private void ladder$renderLevelOfTracker(GameRenderer self, float partialTick, long nanos, Operation<Void> original) {
         long outer = this.ladder$frameNanos;
+        Operation<Void> outerRender = this.ladder$frameRender;
         this.ladder$frameNanos = nanos;
+        this.ladder$frameRender = original;
         try {
             this.renderLevel(ladder.rung1206.bridge.Conversions.deltaTracker(partialTick));
         } finally {
             this.ladder$frameNanos = outer;
+            this.ladder$frameRender = outerRender;
         }
     }
 }

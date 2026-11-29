@@ -62,7 +62,8 @@ abstract class BufferSourceEndBatchMixin {
     }
 
     /**
-     * 1.21's endBatch(type, builder) in its shape: the builder builds, the mesh sorts its quads, the type draws it. 1.20.6
+     * 1.21's endBatch(type, builder) in its shape: the builder builds (nothing when empty), the mesh sorts its quads (with
+     * the builder's own byte buffer), the type draws it. 1.20.6
      * sorts while the builder ends, so the sorting is set on it first (the mesh's sortQuads keeps the quads as they are)
      * and the translucent order is 1.20.6's; the steps are 1.20.6's end of the type's batch. The shared type, when it was
      * this one, forgotten.
@@ -74,11 +75,16 @@ abstract class BufferSourceEndBatchMixin {
             if (sort) {
                 started.setQuadSorting(sorting);
             }
-            MeshData mesh = new MeshData(started.end());
-            if (sort) {
-                mesh.sortQuads(ladder.rung1206.render.ByteBuffers.sharedBufferIfCarried((MultiBufferSource.BufferSource) (Object) this), sorting);
+            // (an empty batch builds nothing in 1.21: no sort, no draw; 1.20.6 discards it the same way)
+            BufferBuilder.RenderedBuffer rendered = started.endOrDiscardIfEmpty();
+            if (rendered != null) {
+                MeshData mesh = new MeshData(rendered);
+                if (sort) {
+                    // (the byte buffer of the builder being ended: the type's fixed one, or the shared one)
+                    mesh.sortQuads(ladder.rung1206.render.ByteBuffers.bytesIfCarried(started), sorting);
+                }
+                ((ladder.rung1206.render.RenderTypeAdded) (Object) type).draw(mesh);
             }
-            ((ladder.rung1206.render.RenderTypeAdded) (Object) type).draw(mesh);
         }
         if (Objects.equals(this.lastState, type.asOptional())) {
             this.lastState = Optional.empty();

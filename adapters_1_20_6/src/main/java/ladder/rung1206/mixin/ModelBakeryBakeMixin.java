@@ -47,9 +47,6 @@ abstract class ModelBakeryBakeMixin {
     @Final
     private Map<ResourceLocation, BakedModel> bakedTopLevelModels;
 
-    /** the sprites of the bake in progress (1.21's lambda takes them as its texture getter) */
-    private BiFunction<ResourceLocation, Material, TextureAtlasSprite> ladder$sprites;
-
     // an overwrite, not an injector: the mods' points are in 1.21's per-model method, which this calls
     /**
      * @author ladder
@@ -57,7 +54,6 @@ abstract class ModelBakeryBakeMixin {
      */
     @Overwrite
     public void bakeModels(BiFunction<ResourceLocation, Material, TextureAtlasSprite> sprites) {
-        this.ladder$sprites = sprites;
         TextureGetter getter = ModelAdapters.textureGetter(sprites);
         // (1.20.6's order, its keys; the model is the one 1.20.6's bake gets for the location, a failure to get it warned as
         // 1.20.6 warns a failed bake)
@@ -77,7 +73,10 @@ abstract class ModelBakeryBakeMixin {
         });
     }
 
-    /** 1.21's lambda$bakeModels$6: a top-level model baked by a new baker of its location */
+    /**
+     * 1.21's lambda$bakeModels$6: a top-level model baked by a new baker of its location, the model's sprites the given
+     * getter's (a mod's wrap of the getter applies to this model, as on 1.21)
+     */
     private void lambda$bakeModels$6(TextureGetter getter, ModelResourceLocation location, UnbakedModel model) {
         BakedModel baked = null;
         try {
@@ -85,7 +84,8 @@ abstract class ModelBakeryBakeMixin {
                     BlockModelRotation.X0_Y0.isUvLocked());
             baked = ((ModelBakery) (Object) this).bakedCache.get(key);
             if (baked == null) {
-                ModelBakery.ModelBakerImpl baker = ((ModelBakery) (Object) this).new ModelBakerImpl(this.ladder$sprites, location);
+                BiFunction<ResourceLocation, Material, TextureAtlasSprite> sprites = (at, material) -> getter.get(location, material);
+                ModelBakery.ModelBakerImpl baker = ((ModelBakery) (Object) this).new ModelBakerImpl(sprites, location);
                 ((ModelBakerImplAdded) (Object) baker).ladder$topLevel(location);
                 baked = ((ModelBakerImplAdded) (Object) baker).bakeUncached(model, BlockModelRotation.X0_Y0);
             }

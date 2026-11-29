@@ -29,6 +29,11 @@ public final class Spec4Wrapper extends UnmodifiableConfigWrapper<UnmodifiableCo
         this.spec = spec;
     }
 
+    /** the mod's own spec (FML 4's getSpec hands it to the mod: ConfigAdapters.getSpec) */
+    ConfigSpec4 spec() {
+        return this.spec;
+    }
+
     /** the registered config (its saving is the loaded config's) */
     void registered(ModConfig config) {
         this.config = config;

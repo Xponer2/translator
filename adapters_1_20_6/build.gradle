@@ -49,33 +49,42 @@ tasks.named('compileJava') {
             n
         }
         def added = [:]
+        def nodes = [:]
         classes.each { f ->
             def n = parse(f)
+            nodes[f] = n
             n.invisibleAnnotations?.each { a ->
                 if (a.desc == 'Lladder/rung1206/shape/AddedTo;') {
                     added[n.name] = a.values[1]
                 }
             }
         }
-        if (added.isEmpty()) {
-            return
-        }
         classes.each { f ->
-            def n = parse(f)
-            if (added.containsKey(n.name)) {
-                return
-            }
+            def n = nodes[f]
             boolean changed = false
+            if (!added.containsKey(n.name)) {
+                n.methods.each { m ->
+                    m.instructions.each { insn ->
+                        if (insn.getClass().simpleName == 'MethodInsnNode' && added.containsKey(insn.owner)) {
+                            insn.owner = added[insn.owner]
+                            insn.itf = false
+                            changed = true
+                        } else if (insn.getClass().simpleName == 'TypeInsnNode' && added.containsKey(insn.desc)) {
+                            // (a cast to the template, for a call of an instance method an adapters' mixin adds to the class)
+                            insn.desc = added[insn.desc]
+                            changed = true
+                        }
+                    }
+                }
+            }
+            // an Unchecked method returns its object as it is: the cast before each return goes (CHECKCAST, ARETURN)
             n.methods.each { m ->
-                m.instructions.each { insn ->
-                    if (insn.getClass().simpleName == 'MethodInsnNode' && added.containsKey(insn.owner)) {
-                        insn.owner = added[insn.owner]
-                        insn.itf = false
-                        changed = true
-                    } else if (insn.getClass().simpleName == 'TypeInsnNode' && added.containsKey(insn.desc)) {
-                        // (a cast to the template, for a call of an instance method an adapters' mixin adds to the class)
-                        insn.desc = added[insn.desc]
-                        changed = true
+                if (m.invisibleAnnotations?.any { it.desc == 'Lladder/rung1206/shape/Unchecked;' }) {
+                    m.instructions.toArray().each { insn ->
+                        if (insn.opcode == 0xC0 && insn.next != null && insn.next.opcode == 0xB0) {
+                            m.instructions.remove(insn)
+                            changed = true
+                        }
                     }
                 }
             }

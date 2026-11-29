@@ -34,10 +34,11 @@ import net.minecraft.world.item.TooltipFlag;
  * MinecraftSearchTreesMixin builds 1.20.6's name trees through it, so the mods' points there apply); the recipe book's
  * tree is 1.21's (built off the render thread by its reloader, read on use), which 1.20.6's recipe book searches (the
  * same mixin gives it this tree, ClientPacketListenerRecipesMixin updates it). Reloaders run again after a language
- * change (1.20.6's search registry refreshes on a resource reload).
+ * change (1.20.6's search registry refreshes on a resource reload). Each connection has its own, as in 1.21.
  */
 public final class SessionSearchTrees {
-    private static final SessionSearchTrees CLIENT = new SessionSearchTrees();
+    /** each connection's trees (1.21 keeps them on the connection: gone with it) */
+    private static final Map<ClientPacketListener, SessionSearchTrees> SESSIONS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     private final Map<SearchRegistry.Key<?>, Runnable> reloaders = new IdentityHashMap<>();
     private CompletableFuture<SearchTree<RecipeCollection>> recipeSearch = CompletableFuture.completedFuture(RefreshableSearchTree.empty());
@@ -45,14 +46,14 @@ public final class SessionSearchTrees {
     private SessionSearchTrees() {
     }
 
-    /** 1.21's {@code connection.searchTrees()}: the client's trees (one client, one session) */
+    /** 1.21's {@code connection.searchTrees()}: that connection's trees (no connection: trees of nothing) */
     public static SessionSearchTrees of(ClientPacketListener connection) {
-        return CLIENT;
+        return connection == null ? new SessionSearchTrees() : SESSIONS.computeIfAbsent(connection, c -> new SessionSearchTrees());
     }
 
-    /** the client's trees (the adapters' own callers) */
+    /** the client's current connection's trees (the adapters' own callers; none connected: trees of nothing) */
     public static SessionSearchTrees client() {
-        return CLIENT;
+        return of(Minecraft.getInstance().getConnection());
     }
 
     /** 1.21's register(key, reloader): run now, and again after a language change */
@@ -121,17 +122,20 @@ public final class SessionSearchTrees {
         return Minecraft.getInstance().getSearchTree(SearchRegistry.CREATIVE_TAGS);
     }
 
-    /** the recipe book's tree in 1.20.6's search registry: a search of this session's recipe tree; a refresh rebuilds */
+    /**
+     * the recipe book's tree in 1.20.6's search registry: a search of the current connection's recipe tree; a refresh
+     * rebuilds that connection's trees (with none, nothing: no old session's)
+     */
     public static RefreshableSearchTree<RecipeCollection> recipeTree() {
         return new RefreshableSearchTree<>() {
             @Override
             public List<RecipeCollection> search(String query) {
-                return CLIENT.recipes().search(query);
+                return client().recipes().search(query);
             }
 
             @Override
             public void refresh() {
-                CLIENT.rebuildAfterLanguageChange();
+                client().rebuildAfterLanguageChange();
             }
         };
     }
