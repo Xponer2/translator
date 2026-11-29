@@ -283,6 +283,9 @@ public class Convert {
                     convert(jar, converted);
                 } catch (Exception | LinkageError e) {
                     problems.add("conversion failed: " + e);
+                    if (Boolean.getBoolean("ladder.trace")) {
+                        e.printStackTrace();
+                    }
                 }
                 if (problems.isEmpty()) {
                     clean++;
@@ -7270,6 +7273,13 @@ public class Convert {
                 problem("mixin handler " + f[1] + f[2] + " of a NEW point that is a call below: no wrapper for its shape (" + original + ")");
                 continue;
             }
+            if (!returnsOperationResult(out.name, h, up.length)) {
+                // the lower caller goes on with its own object: a handler that gives another one (a wrapper of it, a
+                // builder of its own) would be ignored below
+                problem("mixin handler " + f[1] + f[2] + " of a NEW point that is a call below may give another object than the operation's"
+                        + " (the lower caller keeps its own) (" + original + ")");
+                continue;
+            }
             Type[] tail = Arrays.copyOfRange(hp, up.length + 1, hp.length);
             Type[] wrapped = new Type[1 + low.length + 1 + tail.length];
             wrapped[0] = Type.getObjectType(owner);
@@ -7326,6 +7336,61 @@ public class Convert {
             g.maxStack = slot + 6 + 2 * up.length;
             out.methods.add(g);
         }
+    }
+
+    /**
+     * Whether every value the handler returns is its operation's result (the parameter at {@code operationIndex}'s
+     * call(...), through casts, locals and checks) or null: what a NEW point's wrapper below may drop, since the lower
+     * caller's object is that result.
+     */
+    static boolean returnsOperationResult(String owner, MethodNode h, int operationIndex) {
+        // sources kept through copies and casts (ASM's own SourceInterpreter starts a copy's sources afresh)
+        org.objectweb.asm.tree.analysis.SourceInterpreter keep = new org.objectweb.asm.tree.analysis.SourceInterpreter(Opcodes.ASM9) {
+            @Override
+            public org.objectweb.asm.tree.analysis.SourceValue copyOperation(AbstractInsnNode insn, org.objectweb.asm.tree.analysis.SourceValue value) {
+                return value;
+            }
+
+            @Override
+            public org.objectweb.asm.tree.analysis.SourceValue unaryOperation(AbstractInsnNode insn, org.objectweb.asm.tree.analysis.SourceValue value) {
+                return insn.getOpcode() == Opcodes.CHECKCAST ? value : super.unaryOperation(insn, value);
+            }
+        };
+        org.objectweb.asm.tree.analysis.Frame<org.objectweb.asm.tree.analysis.SourceValue>[] frames;
+        try {
+            frames = new org.objectweb.asm.tree.analysis.Analyzer<>(keep).analyze(owner, h);
+        } catch (org.objectweb.asm.tree.analysis.AnalyzerException e) {
+            return false;
+        }
+        AbstractInsnNode[] insns = h.instructions.toArray();
+        for (int k = 0; k < insns.length; k++) {
+            if (insns[k].getOpcode() != Opcodes.ARETURN || frames[k] == null) {
+                continue;
+            }
+            org.objectweb.asm.tree.analysis.SourceValue value = frames[k].getStack(frames[k].getStackSize() - 1);
+            if (value.insns.isEmpty()) {
+                // (a parameter given back)
+                return false;
+            }
+            for (AbstractInsnNode src : value.insns) {
+                if (src.getOpcode() == Opcodes.ACONST_NULL) {
+                    continue;
+                }
+                if (!(src instanceof MethodInsnNode call && call.owner.equals(OPERATION) && call.name.equals("call"))) {
+                    return false;
+                }
+                // (the call's receiver: the handler's own operation parameter)
+                int at = h.instructions.indexOf(src);
+                org.objectweb.asm.tree.analysis.Frame<org.objectweb.asm.tree.analysis.SourceValue> before = frames[at];
+                org.objectweb.asm.tree.analysis.SourceValue receiver = before.getStack(before.getStackSize() - 2);
+                // (a parameter's value has no source instructions: an unchanged parameter, the operation one by its type)
+                boolean own = receiver.insns.isEmpty();
+                if (!own) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     static void applyHandlerFixes(String original, ClassNode out) {
