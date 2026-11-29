@@ -105,6 +105,51 @@ public class Convert {
     static final Map<String, List<String>> cachedProblems = new HashMap<>();
     static List<String> collecting;
 
+    /**
+     * A mixin class its mod's plugin applies by the game's version, Pehkui's convention: a package segment compatNplus
+     * applies from version N up, compatNminus up to N, compatN at N alone (N: 1 and the minor version's two digits, a
+     * minor version as a whole, then the patch, one patch of it: 120 is all of 1.20.x, 1206 is 1.20.6; read from
+     * Pehkui's VersionUtils, nested segments must all apply). Null when it applies at the top and at the target alike (it is
+     * converted as any class); "not applied on <target>" when the plugin skips it below; "the mod's own for <target>" when
+     * it applies below only (written for the lower game).
+     */
+    static String versionGate(String cls) {
+        if (!cls.startsWith("virtuoel/")) {
+            return null;
+        }
+        String target = System.getProperty("ladder.to", "1.20.4");
+        String top = versions.get(0).id;
+        boolean atTarget = gateApplies(cls, version(target)), atTop = gateApplies(cls, version(top));
+        if (atTarget && atTop) {
+            return null;
+        }
+        return atTarget ? "the mod's own for " + target : "not applied on " + target;
+    }
+
+    static int[] version(String id) {
+        String[] parts = id.split("\\.");
+        return new int[] {Integer.parseInt(parts[0]), parts.length > 1 ? Integer.parseInt(parts[1]) : 0, parts.length > 2 ? Integer.parseInt(parts[2]) : 0};
+    }
+
+    static boolean gateApplies(String cls, int[] at) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("/compat(\\d+)(plus|minus)?(?=/)").matcher(cls);
+        while (m.find()) {
+            String digits = m.group(1);
+            if (digits.length() < 3) {
+                continue;
+            }
+            int[] v = {Integer.parseInt(digits.substring(0, 1)), Integer.parseInt(digits.substring(1, 3)), digits.length() > 3 ? Integer.parseInt(digits.substring(3)) : 0};
+            // compatNNN names a minor version as a whole (1.20minus is all of 1.20.x), compatNNNP one patch of it
+            int cmp = Integer.compare(at[0], v[0]) != 0 ? Integer.compare(at[0], v[0]) : Integer.compare(at[1], v[1]) != 0 ? Integer.compare(at[1], v[1])
+                    : digits.length() == 3 ? 0 : Integer.compare(at[2], v[2]);
+            boolean applies = "plus".equals(m.group(2)) ? cmp >= 0 : "minus".equals(m.group(2)) ? cmp <= 0 : cmp == 0;
+            if (!applies) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static void problem(String text) {
         report(text);
         if (collecting != null) {
@@ -1099,7 +1144,10 @@ public class Convert {
                     // a data generator's class runs only in runData, never in the game: what it can't bring down doesn't
                     // keep the mod from running (its problems are listed apart, as unverified)
                     boolean datagen = datagenOnly(node.name);
-                    Set<String> before = datagen ? new HashSet<>(problems) : null;
+                    // a mixin the mod's own plugin applies by the game's version (Pehkui's compat packages): one it skips
+                    // below, or one it writes for the lower game itself, isn't the conversion's to bring down
+                    String gate = versionGate(node.name);
+                    Set<String> before = datagen || gate != null ? new HashSet<>(problems) : null;
                     Map<String, String> landsAbove = null;
                     List<Boolean> shadowsAbove = null;
                     if (mixinTargets.containsKey(node.name)) {
@@ -1167,6 +1215,14 @@ public class Convert {
                             if (!before.contains(p)) {
                                 problems.remove(p);
                                 unverified.add("data generator " + node.name + " (runs in runData only): " + p);
+                            }
+                        }
+                    }
+                    if (gate != null) {
+                        for (String p : new ArrayList<>(problems)) {
+                            if (!before.contains(p)) {
+                                problems.remove(p);
+                                unverified.add("version-gated mixin " + node.name + " (" + gate + "): " + p);
                             }
                         }
                     }
