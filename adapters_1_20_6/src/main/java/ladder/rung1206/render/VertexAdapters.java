@@ -64,6 +64,22 @@ public final class VertexAdapters {
         return buffer == null ? null : new MeshData(buffer);
     }
 
+    /** 1.21's {@code VertexFormatElement.POSITION}: 1.20.6's position element */
+    public static com.mojang.blaze3d.vertex.VertexFormatElement positionElement() {
+        return com.mojang.blaze3d.vertex.DefaultVertexFormat.ELEMENT_POSITION;
+    }
+
+    /** 1.21's {@code RenderSystem.glBindVertexArray(id)}: 1.20.6's of a supplied id */
+    public static void glBindVertexArray(int id) {
+        com.mojang.blaze3d.systems.RenderSystem.glBindVertexArray(() -> id);
+    }
+
+    /** 1.21's {@code dispatcher.uploadSectionLayer(mesh, vertexBuffer)}: 1.20.6's of the mesh's rendered buffer */
+    public static java.util.concurrent.CompletableFuture<Void> uploadSectionLayer(net.minecraft.client.renderer.chunk.SectionRenderDispatcher dispatcher,
+            MeshData mesh, com.mojang.blaze3d.vertex.VertexBuffer vertexBuffer) {
+        return dispatcher.uploadSectionLayer(mesh.buffer(), vertexBuffer);
+    }
+
     /** 1.21's {@code BufferUploader.drawWithShader(MeshData)} */
     public static void drawWithShader(MeshData mesh) {
         BufferUploader.drawWithShader(mesh.buffer());

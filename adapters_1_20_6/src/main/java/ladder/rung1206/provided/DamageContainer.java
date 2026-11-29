@@ -16,6 +16,10 @@ public class DamageContainer {
     private final float originalDamage;
     private float newDamage;
     private int invulnerabilityTicks = 20;
+    /** NeoForge 21's reductions by type (its Reduction enum, carried: the map is made when a mod sets one) */
+    private java.util.Map<Object, Float> reductions;
+    private float blockedDamage;
+    private float shieldDamage;
 
     public DamageContainer(DamageSource source, float originalDamage) {
         this.source = source;
@@ -45,5 +49,28 @@ public class DamageContainer {
 
     public void setPostAttackInvulnerabilityTicks(int ticks) {
         this.invulnerabilityTicks = ticks;
+    }
+
+    /** NeoForge 21's reduction of a type so far (none: 0) */
+    public float getReduction(ladder.carried_1_20_6.net.neoforged.neoforge.common.damagesource.DamageContainer$Reduction type) {
+        return this.reductions == null ? 0.0F : this.reductions.getOrDefault(type, 0.0F);
+    }
+
+    /** NeoForge 21's setReduction(type, amount): kept, and taken off the new damage */
+    public void setReduction(ladder.carried_1_20_6.net.neoforged.neoforge.common.damagesource.DamageContainer$Reduction type, float amount) {
+        if (this.reductions == null) {
+            this.reductions = new java.util.HashMap<>();
+        }
+        this.reductions.put(type, amount);
+        this.setNewDamage(this.getNewDamage() - amount);
+    }
+
+    /** NeoForge 21's damage a shield blocked (1.20.6's shield blocking is its own: none here) */
+    public float getBlockedDamage() {
+        return this.blockedDamage;
+    }
+
+    public float getShieldDamage() {
+        return this.shieldDamage;
     }
 }

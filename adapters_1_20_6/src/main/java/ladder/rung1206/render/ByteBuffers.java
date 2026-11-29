@@ -312,6 +312,11 @@ public final class ByteBuffers {
         return new MultiBufferSource.BufferSource(builder(shared), builders);
     }
 
+    /** 1.21's {@code pack.buffer(type)}: the byte buffer of 1.20.6's builder of the type */
+    public static ByteBufferBuilder buffer(net.minecraft.client.renderer.SectionBufferBuilderPack pack, RenderType type) {
+        return bytes(pack.builder(type));
+    }
+
     /** a write of 1.21's {@code BufferSource.sharedBuffer}: 1.20.6's shared builder is that byte buffer's */
     public static void setSharedBuffer(MultiBufferSource.BufferSource source, ByteBufferBuilder shared) {
         source.builder = builder(shared);

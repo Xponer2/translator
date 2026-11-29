@@ -21,4 +21,10 @@ abstract class ClientExtensionsMixin {
     private static void ladder$clientExtensions(CallbackInfo ci) {
         ModLoader.postEvent(new RegisterClientExtensionsEvent());
     }
+
+    /** NeoForge 21's map decoration renderers, registered when the client's hooks start */
+    @Inject(method = "initClientHooks", at = @At("RETURN"))
+    private static void ladder$mapDecorationRenderers(CallbackInfo ci) {
+        ladder.rung1206.render.MapDecorationRenderers.init();
+    }
 }

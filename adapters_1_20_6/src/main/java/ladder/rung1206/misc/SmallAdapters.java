@@ -219,6 +219,16 @@ public final class SmallAdapters {
         return screen.clickedLink;
     }
 
+    /** an ARGB colour of 1.20.6's float channels (an A row's plan: 1.21 hands armour its tint as one int) */
+    public static int argbOf(float r, float g, float b) {
+        return 0xFF000000 | Math.round(r * 255.0F) << 16 | Math.round(g * 255.0F) << 8 | Math.round(b * 255.0F);
+    }
+
+    /** 1.21's {@code server.isLevelEnabled(level)}: every level is (as 1.21's own answer) */
+    public static boolean isLevelEnabled(net.minecraft.server.MinecraftServer server, net.minecraft.world.level.Level level) {
+        return true;
+    }
+
     /** a write of 1.21's {@code dye.textureDiffuseColor} (a mod's own colours): 1.20.6's float RGB of the ARGB */
     public static void setTextureDiffuseColor(DyeColor dye, int argb) {
         float[] c = dye.getTextureDiffuseColors();

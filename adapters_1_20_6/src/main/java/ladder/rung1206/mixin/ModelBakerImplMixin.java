@@ -106,4 +106,9 @@ abstract class ModelBakerImplMixin {
         }
         return baked;
     }
+
+    /** NeoForge 21's {@code getTopLevelModel(location)}: the bakery's top-level model of the location (none: null) */
+    public net.minecraft.client.resources.model.UnbakedModel getTopLevelModel(net.minecraft.client.resources.model.ModelResourceLocation location) {
+        return this.this$0.topLevelModels.get(location);
+    }
 }

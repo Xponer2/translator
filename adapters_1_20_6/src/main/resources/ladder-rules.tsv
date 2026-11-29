@@ -37,7 +37,10 @@
 # T <owner> <method> <upper target> <lower target>
 #                                             a mixin's injection point in that method of the game: 1.20.6's code
 #                                             makes the lower call there for the same value (the handler fits both)
-#                                             ("<lower target> after": the point just after that call)
+#                                             ("<lower target> after": the point just after that call; "-": the
+#                                             lower game doesn't do what the injector changes there, which goes)
+# Z <owner> <name> <desc> <provider>          an instance method above that is static below: a mixin handler into it
+#                                             becomes static, its this the provider's value ("owner.name(desc)")
 # W <class> <lower class>                     a class whose code is another class's below: a mixin into it lands on
 #                                             the lower class (its injectors' methods by M rows, their handlers'
 #                                             values by A rows); the mods' other uses of the class aren't moved
@@ -922,6 +925,25 @@ K	net/minecraft/client/gui/components/Checkbox	(IIILnet/minecraft/network/chat/C
 # 1.21's confirm screen of a clicked link answers in a lambda of the link; 1.20.6's in confirmLink of the kept link
 M	net/minecraft/client/gui/screens/Screen	lambda$handleComponentClicked$2	(Ljava/net/URI;Z)V	confirmLink	(Z)V
 A	net/minecraft/client/gui/screens/Screen	lambda$handleComponentClicked$2	(Ljava/net/URI;Z)V	(Z)V	ladder/rung1206/misc/SmallAdapters.clickedLink(this) $0
+# 1.21's section buffer pack of byte buffers (1.20.6: of builders), its upload of a mesh, its vertex array binding of an id
+X	net/minecraft/client/renderer/SectionBufferBuilderPack	buffer	(Lnet/minecraft/client/renderer/RenderType;)Lcom/mojang/blaze3d/vertex/ByteBufferBuilder;	ladder/rung1206/render/ByteBuffers	buffer
+X	net/minecraft/client/renderer/chunk/SectionRenderDispatcher	uploadSectionLayer	(Lcom/mojang/blaze3d/vertex/MeshData;Lcom/mojang/blaze3d/vertex/VertexBuffer;)Ljava/util/concurrent/CompletableFuture;	ladder/rung1206/render/VertexAdapters	uploadSectionLayer
+X	com/mojang/blaze3d/systems/RenderSystem	glBindVertexArray	(I)V	ladder/rung1206/render/VertexAdapters	glBindVertexArray
+# 1.21's server answer whether a level is enabled (always)
+X	net/minecraft/server/MinecraftServer	isLevelEnabled	(Lnet/minecraft/world/level/Level;)Z	ladder/rung1206/misc/SmallAdapters	isLevelEnabled
+# NeoForge 21 renders an armour model tinted by one ARGB int (20.6: float channels)
+M	net/minecraft/client/renderer/entity/layers/HumanoidArmorLayer	renderModel	(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/model/Model;ILnet/minecraft/resources/ResourceLocation;)V	renderModel	(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/model/Model;FFFLnet/minecraft/resources/ResourceLocation;)V
+A	net/minecraft/client/renderer/entity/layers/HumanoidArmorLayer	renderModel	(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/model/Model;ILnet/minecraft/resources/ResourceLocation;)V	(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/model/Model;FFFLnet/minecraft/resources/ResourceLocation;)V	$0 $1 $2 $3 ladder/rung1206/misc/SmallAdapters.argbOf(4,5,6) $7
+# NeoForge 21's renderers of map decoration types (registered when the client's hooks start: MapDecorationRenderers)
+P	net/neoforged/neoforge/client/gui/map/RegisterMapDecorationRenderersEvent	ladder/rung1206/provided/map/RegisterMapDecorationRenderersEvent
+P	net/neoforged/neoforge/client/gui/map/IMapDecorationRenderer	ladder/rung1206/provided/map/IMapDecorationRenderer
+# FML 4 warns when it opens a config loaded already (moonlight silences it); FML 3 opens it without a warning
+T	net/neoforged/fml/config/ConfigTracker	openConfig	Lorg/slf4j/Logger;warn(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V	-
+
+# 1.21's fatal exception of a server (its next tick throws it: MinecraftServerFatalMixin)
+X	net/minecraft/server/MinecraftServer	setFatalException	(Ljava/lang/RuntimeException;)V	ladder/rung1206/misc/ServerFatal	setFatalException
+# 1.21's vertex format element of the position (1.20.6: DefaultVertexFormat's)
+F	com/mojang/blaze3d/vertex/VertexFormatElement	POSITION	Lcom/mojang/blaze3d/vertex/VertexFormatElement;	ladder/rung1206/render/VertexAdapters	positionElement
 # 1.21's entity selector of a list of context-free predicates (1.20.6: one predicate of them all)
 K	net/minecraft/commands/arguments/selector/EntitySelector	(IZZLjava/util/List;Lnet/minecraft/advancements/critereon/MinMaxBounds$Doubles;Ljava/util/function/Function;Lnet/minecraft/world/phys/AABB;Ljava/util/function/BiConsumer;ZLjava/lang/String;Ljava/util/UUID;Lnet/minecraft/world/entity/EntityType;Z)V	(IZZLjava/util/function/Predicate;Lnet/minecraft/advancements/critereon/MinMaxBounds$Doubles;Ljava/util/function/Function;Lnet/minecraft/world/phys/AABB;Ljava/util/function/BiConsumer;ZLjava/lang/String;Ljava/util/UUID;Lnet/minecraft/world/entity/EntityType;Z)V	ladder/rung1206/misc/TailAdapters	$0,$1,$2,selectorPredicate,$4,$5,$6,$7,$8,$9,$10,$11,$12
 F	net/minecraft/commands/arguments/selector/EntitySelector	contextFreePredicates	Ljava/util/List;	ladder/rung1206/misc/TailAdapters	contextFreePredicates
@@ -934,3 +956,6 @@ F	net/minecraft/world/item/Items	MUSIC_DISC_CREATOR	Lnet/minecraft/world/item/It
 F	net/minecraft/world/item/Items	MUSIC_DISC_CREATOR_MUSIC_BOX	Lnet/minecraft/world/item/Item;	ladder/rung1206/misc/TailAdapters	musicDiscCreatorMusicBox
 # 1.21's jukebox song player of a jukebox: a view of 1.20.6's (read for its state only)
 F	net/minecraft/world/level/block/entity/JukeboxBlockEntity	jukeboxSongPlayer	Lnet/minecraft/world/item/JukeboxSongPlayer;	ladder/rung1206/jukebox/JukeboxSongPlayers	songPlayer	isPlaying,getSong,getTicksSinceSongStarted
+# 1.21 asks an entity for an item's equipment slot; 1.20.6's is static (the entity kept by EquipmentContext meanwhile)
+X	net/minecraft/world/entity/LivingEntity	getEquipmentSlotForItem	(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/entity/EquipmentSlot;	ladder/rung1206/entity/EquipmentContext	slotFor
+Z	net/minecraft/world/entity/LivingEntity	getEquipmentSlotForItem	(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/entity/EquipmentSlot;	ladder/rung1206/entity/EquipmentContext.entity()Lnet/minecraft/world/entity/LivingEntity;

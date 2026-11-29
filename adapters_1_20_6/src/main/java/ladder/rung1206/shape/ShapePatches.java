@@ -30,6 +30,10 @@ import org.objectweb.asm.tree.MethodNode;
  * <li>{@code add-static owner name desc template}: the class gets the template's static method (1.21's public static
  * EnchantmentHelper.getRandomItemWith of a DataComponentType), its references to the template made the class's own;
  * the template is an adapters class marked {@link AddedTo}.</li>
+ * <li>{@code replace-call owner name desc calls}: in the class's method, the first call "old" of {@code old|new|new..}
+ * (each "owner.name(desc)", the new ones with their opcode first: "INVOKESTATIC owner.name(desc)"; or a stack step:
+ * POP, DUP, ALOAD n) becomes the new calls
+ * (1.21's view rotation of a quaternion, Matrix4f.rotation, where 1.20.6 rotates the matrix by angles: iris's point).</li>
  * <li>{@code delegate-static owner name desc target}: the class's own static method calls the target class's static
  * method of the same name and descriptor in its place (1.20.6's WeatheringCopper.getNext asks NeoForge 21's
  * DataMapHooks, as 21's does).</li>
@@ -70,7 +74,8 @@ public final class ShapePatches {
                 continue;
             }
             String[] c = line.split("\t");
-            if (c.length != 5 || !c[0].equals("add-static") && !c[0].equals("delegate-static") && !c[0].equals("inline-call")) {
+            if (c.length != 5 || !c[0].equals("add-static") && !c[0].equals("delegate-static") && !c[0].equals("inline-call")
+                    && !c[0].equals("replace-call")) {
                 throw new IllegalArgumentException("bad shape patch: " + line);
             }
             patches.add(new Patch(c[0], c[1], c[2], c[3], c[4]));
@@ -83,7 +88,8 @@ public final class ShapePatches {
         List<String> report = new ArrayList<>();
         for (Patch p : patches) {
             if (p.owner.equals(node.name)) {
-                report.add(p.kind.equals("delegate-static") ? delegateStatic(node, p) : p.kind.equals("inline-call") ? inlineCalls(node, p) : addStatic(node, p));
+                report.add(p.kind.equals("delegate-static") ? delegateStatic(node, p) : p.kind.equals("inline-call") ? inlineCalls(node, p)
+                        : p.kind.equals("replace-call") ? replaceCall(node, p) : addStatic(node, p));
             }
         }
         return report;
@@ -131,6 +137,69 @@ public final class ShapePatches {
         m.invisibleAnnotations = null;
         m.visibleAnnotations = null;
         node.methods.add(m);
+        return null;
+    }
+
+    /** a call as "owner.name(desc)" */
+    private static String[] call(String text) {
+        int dot = text.lastIndexOf('.', text.indexOf('('));
+        return new String[] {text.substring(0, dot), text.substring(dot + 1, text.indexOf('(')), text.substring(text.indexOf('('))};
+    }
+
+    private static String replaceCall(ClassNode node, Patch p) {
+        MethodNode m = node.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc)).findFirst().orElse(null);
+        if (m == null) {
+            return p.owner + " has no " + p.name + p.desc;
+        }
+        String[] parts = p.source.split("\\|");
+        String[] old = call(parts[0]);
+        MethodInsnNode found = null;
+        for (AbstractInsnNode insn : m.instructions) {
+            if (insn instanceof MethodInsnNode c && c.owner.equals(old[0]) && c.name.equals(old[1]) && c.desc.equals(old[2])) {
+                found = c;
+                break;
+            }
+        }
+        if (found == null) {
+            // done already (another pre-apply of the same class: its last call is there), or the method has no such call
+            String last = parts[parts.length - 1];
+            String[] lastCall = last.indexOf('(') < 0 ? null : call(last.substring(last.indexOf(' ') + 1));
+            for (AbstractInsnNode insn : m.instructions) {
+                if (lastCall != null && insn instanceof MethodInsnNode c && c.owner.equals(lastCall[0]) && c.name.equals(lastCall[1])
+                        && c.desc.equals(lastCall[2])) {
+                    return null;
+                }
+            }
+            return p.owner + "." + p.name + " has no call " + parts[0];
+        }
+        org.objectweb.asm.tree.InsnList calls = new org.objectweb.asm.tree.InsnList();
+        for (int i = 1; i < parts.length; i++) {
+            // (a stack step: POP, DUP, ALOAD n)
+            if (parts[i].equals("POP")) {
+                calls.add(new org.objectweb.asm.tree.InsnNode(Opcodes.POP));
+                continue;
+            }
+            if (parts[i].equals("DUP")) {
+                calls.add(new org.objectweb.asm.tree.InsnNode(Opcodes.DUP));
+                continue;
+            }
+            if (parts[i].startsWith("ALOAD ")) {
+                calls.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, Integer.parseInt(parts[i].substring(6))));
+                continue;
+            }
+            String op = parts[i].substring(0, parts[i].indexOf(' '));
+            String[] c = call(parts[i].substring(parts[i].indexOf(' ') + 1));
+            int opcode = switch (op) {
+                case "INVOKESTATIC" -> Opcodes.INVOKESTATIC;
+                case "INVOKEVIRTUAL" -> Opcodes.INVOKEVIRTUAL;
+                case "INVOKEINTERFACE" -> Opcodes.INVOKEINTERFACE;
+                default -> throw new IllegalArgumentException("bad call " + parts[i]);
+            };
+            calls.add(new MethodInsnNode(opcode, c[0], c[1], c[2], opcode == Opcodes.INVOKEINTERFACE));
+        }
+        m.instructions.insert(found, calls);
+        m.instructions.remove(found);
+        m.maxStack += 6;
         return null;
     }
 
@@ -271,6 +340,9 @@ public final class ShapePatches {
             return "no " + p.owner + " in the bottom game";
         }
         boolean has = owner.methods.stream().anyMatch(m -> m.name.equals(p.name) && m.desc.equals(p.desc));
+        if (p.kind.equals("replace-call")) {
+            return !has ? p.owner + " has no " + p.name + p.desc + " to edit" : null;
+        }
         if (p.kind.equals("inline-call")) {
             if (!has) {
                 return p.owner + " has no " + p.name + p.desc + " to inline into";
@@ -281,7 +353,8 @@ public final class ShapePatches {
             }
             MethodNode m = owner.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc)).findFirst().get();
             for (MethodNode body : bodies) {
-                if (callsOf(m, body).isEmpty()) {
+                // (a marker call another patch makes, "ladder$<name>": not in the unpatched class)
+                if (callsOf(m, body).isEmpty() && !body.name.startsWith("ladder$")) {
                     return p.owner + "." + p.name + " calls no static " + body.name + body.desc + " (the template " + p.source + ")";
                 }
             }

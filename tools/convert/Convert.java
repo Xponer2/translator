@@ -564,6 +564,64 @@ public class Convert {
      */
     static final Map<String, String> reflectionShims = new HashMap<>();
 
+    /** Z rows: owner.name desc (upper) of an instance method that is static below -> its this provider "owner.name(desc)" */
+    static final Map<String, String> staticBelow = new HashMap<>();
+
+    /**
+     * A mixin's injector into a method Z rows name (an instance method above, static below: 1.21's
+     * LivingEntity.getEquipmentSlotForItem): the handler becomes static (Mixin wants a static handler for a static
+     * target), its uses of this the provider's value, its other locals one slot down.
+     */
+    static void staticBelowHandlers(ClassNode node, List<String> targets) {
+        if (staticBelow.isEmpty() || targets == null) {
+            return;
+        }
+        for (MethodNode m : node.methods) {
+            if ((m.access & Opcodes.ACC_STATIC) != 0) {
+                continue;
+            }
+            String provider = null;
+            for (AnnotationNode a : MixinPoints.annotations(m)) {
+                if (!MixinPoints.INJECTORS.contains(a.desc)) {
+                    continue;
+                }
+                for (String sel : MixinPoints.strings(MixinPoints.value(a, "method"))) {
+                    String s = sel.contains(";") && sel.startsWith("L") ? sel.substring(sel.indexOf(';') + 1) : sel;
+                    if (!s.contains("(")) {
+                        continue;
+                    }
+                    String name = s.substring(0, s.indexOf('(')), desc = s.substring(s.indexOf('('));
+                    for (String t : targets) {
+                        provider = provider != null ? provider : staticBelow.get(t + "." + name + " " + desc);
+                    }
+                }
+            }
+            if (provider == null) {
+                continue;
+            }
+            int dot = provider.lastIndexOf('.', provider.indexOf('('));
+            String pOwner = provider.substring(0, dot), pName = provider.substring(dot + 1, provider.indexOf('(')), pDesc = provider.substring(provider.indexOf('('));
+            m.access |= Opcodes.ACC_STATIC;
+            for (AbstractInsnNode insn : m.instructions.toArray()) {
+                if (insn instanceof VarInsnNode v) {
+                    if (v.var == 0) {
+                        m.instructions.set(v, new MethodInsnNode(Opcodes.INVOKESTATIC, pOwner, pName, pDesc, false));
+                    } else {
+                        v.var--;
+                    }
+                } else if (insn instanceof IincInsnNode i) {
+                    i.var--;
+                }
+            }
+            if (m.localVariables != null) {
+                m.localVariables.removeIf(l -> l.index == 0);
+                m.localVariables.forEach(l -> l.index--);
+            }
+            m.maxLocals = Math.max(0, m.maxLocals - 1);
+            unverified.add("mixin handler " + node.name + "." + m.name + " made static for a method static below; its this is " + provider);
+        }
+    }
+
     /** the reflective uses a shim class takes over (its static method of that name; the receiver first) */
     static final Map<String, String> SHIM_USES = Map.of(
             "java/lang/reflect/Method.invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;", "invoke",
@@ -1153,6 +1211,7 @@ public class Convert {
                     if (mixinTargets.containsKey(node.name)) {
                         MixinPoints.modClasses = mod::containsKey;
                         shadowsByArgumentPlans(node, mixinTargets.get(node.name));
+                        staticBelowHandlers(node, mixinTargets.get(node.name));
                         landsAbove = MixinPoints.check(node, mixinTargets.get(node.name), Convert::topClass);
                         remapMixinSelectors(node, remapper);
                         if (!"0.8.7".equals(MIXIN_VERSIONS.getOrDefault(bottom, "0.8.7"))) {
@@ -1778,6 +1837,9 @@ public class Convert {
                     // a member the bottom version hasn't that mods reach by reflection: the adapters' shim class answers
                     // the lookups ("<class>": Class.forName of the class's name) and, in a class that looks one up, the uses
                     case "Y" -> reflectionShims.put(c[1] + "." + c[2], c[3]);
+                    // an instance method above that is static below: a mixin handler into it becomes static, its this the
+                    // provider's value (the object of the call in progress, as the adapters know it)
+                    case "Z" -> staticBelow.put(c[1] + "." + c[2] + " " + c[3], c[4]);
                     default -> throw new IOException("unknown rule " + line);
                 }
             }
@@ -1980,7 +2042,7 @@ public class Convert {
             try (InputStream in = zip.getInputStream(e)) {
                 tsv = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
-            for (String targetsMixin : List.of("ShapeTargetsMixin", "ShapeTargetsInterfaceMixin", "ShapeTargetsCommonInterfaceMixin")) {
+            for (String targetsMixin : List.of("ShapeTargetsMixin", "ShapeTargetsInterfaceMixin", "ShapeTargetsClientMixin", "ShapeTargetsCommonInterfaceMixin")) {
             ZipEntry mixin = zip.getEntry(ADAPTERS + "mixin/" + targetsMixin + ".class");
             if (mixin != null) {
                 try (InputStream in = zip.getInputStream(mixin)) {
@@ -2014,6 +2076,9 @@ public class Convert {
                     throw new IOException("shape patch " + patch + ": " + owner + " isn't a target of the adapters' ShapeTargetsMixin");
                 }
                 shapePatches.computeIfAbsent(owner, k -> new ArrayList<>()).add(patch);
+                if ("add-static".equals(patch.getClass().getMethod("kind").invoke(patch))) {
+                    shapeAddedMethods.add(owner + "." + patch.getClass().getMethod("name").invoke(patch) + patch.getClass().getMethod("desc").invoke(patch));
+                }
             }
         } catch (ReflectiveOperationException e) {
             throw new IOException("the adapters' shape patches", e);
@@ -2104,7 +2169,9 @@ public class Convert {
                     String[] f = fieldRedirects.get(field.owner + "." + field.name + " " + field.desc);
                     String declaring = field.owner;
                     if (f == null && (Stage0.platform(field.owner) || field.getOpcode() == Opcodes.GETFIELD
-                            || field.getOpcode() == Opcodes.PUTFIELD)) {
+                            || field.getOpcode() == Opcodes.PUTFIELD
+                            // (a mixin's read of its own static @Shadow: modernfix's ModelBakery.MISSING_MODEL_VARIANT)
+                            || field.getOpcode() == Opcodes.GETSTATIC && field.owner.equals(node.name) && mixinTargets.containsKey(node.name))) {
                         // an inherited field read through a subclass (SwordItem.BASE_ATTACK_DAMAGE_UUID, Item's; a mod's
                         // armour item reading ArmorItem.material); a mixin's write of its target's field (a @Shadow:
                         // sodium's vertexPointer after it pushed vertices), a subclass's of its own inherited one
@@ -2843,6 +2910,11 @@ public class Convert {
         }
         Integer access = info.access.get(end.kind() + " " + end.name() + " " + end.desc());
         if (access != null && (access & Opcodes.ACC_PUBLIC) == 0 && (access & Opcodes.ACC_PROTECTED) == 0 && !madePublic(end)) {
+            if (datagenApi(end.cls())) {
+                // the data generators' code runs in runData only, never in the game (Registrate's recipe helpers)
+                unverified.add("data generation API " + end.key() + ", not public in " + bottom.id + " to carried code");
+                return;
+            }
             problem("carried code needs a non-public " + end.key() + " in " + bottom.id);
         }
     }
@@ -5794,13 +5866,13 @@ public class Convert {
 
     /** whether a shape patch adds the method to the bottom class (the unpatched class hasn't it) */
     static boolean shapeAdded(String owner, String name, String desc) {
-        if (!shapePatches.containsKey(owner)) {
-            return false;
-        }
-        ClassNode unpatched = unpatchedBottomClass(owner), patched = bottomClass(owner);
-        return unpatched != null && patched != null && unpatched.methods.stream().noneMatch(m -> m.name.equals(name) && m.desc.equals(desc))
-                && patched.methods.stream().anyMatch(m -> m.name.equals(name) && m.desc.equals(desc));
+        // (an add-static patch's method: the other kinds edit methods the class has; an adapters' mixin's methods are no
+        // shape patch's)
+        return shapeAddedMethods.contains(owner + "." + name + desc);
     }
+
+    /** the methods add-static shape patches give bottom classes: owner.name desc */
+    static final Set<String> shapeAddedMethods = new HashSet<>();
     static final Set<String> overwrittenClasses = new HashSet<>();
     static final Set<String> addedClasses = new HashSet<>();
     static final Map<String, Optional<ClassNode>> unpatchedBottom = new HashMap<>();
@@ -6150,6 +6222,9 @@ public class Convert {
         Set<String> handlers = new TreeSet<>(above.keySet());
         handlers.addAll(deferred.keySet());
         for (String h : handlers) {
+            if (droppedHandlers.contains(mixin + " " + h)) {
+                continue;
+            }
             // a handler bridge carries the injector below under its own name (ladder$wrap$<handler>)
             String lower = below.containsKey(h) ? h : below.containsKey("ladder$wrap$" + h) ? "ladder$wrap$" + h : h;
             boolean landsAbove = above.containsKey(h) && above.get(h) == null;
@@ -6259,12 +6334,14 @@ public class Convert {
         for (MethodNode m : node.methods) {
             for (List<AnnotationNode> list : Arrays.asList(m.visibleAnnotations, m.invisibleAnnotations)) {
                 if (list != null) {
+                    List<AnnotationNode> dropped = new ArrayList<>();
                     for (AnnotationNode a : list) {
                         currentHandler = new String[] {node.name, m.name, m.desc, a.desc};
                         boolean injector = MixinPoints.INJECTORS.contains(a.desc);
                         if (injector) {
                             deferring = new ArrayList<>();
                         }
+                        droppedPoint = null;
                         try {
                             remapAnnotation(a, targets, remapper, node.name + "." + m.name);
                         } finally {
@@ -6272,16 +6349,29 @@ public class Convert {
                             if (injector) {
                                 List<String> held = deferring;
                                 deferring = null;
-                                if (!held.isEmpty()) {
+                                if (droppedPoint != null) {
+                                    // a T row's "-": what the injector changes the lower game never does (moonlight's
+                                    // silencing of FML 4's warning about a config opened twice, which FML 3 doesn't log)
+                                    dropped.add(a);
+                                    droppedHandlers.add(node.name + " " + MixinPoints.key(node, m));
+                                    unverified.add("mixin point " + droppedPoint + ": the lower game doesn't do what it changes (" + node.name + "." + m.name + ")");
+                                } else if (!held.isEmpty()) {
                                     deferredMixin.computeIfAbsent(node.name, k -> new HashMap<>()).computeIfAbsent(MixinPoints.key(node, m), k -> new ArrayList<>()).addAll(held);
                                 }
                             }
                         }
                     }
+                    list.removeAll(dropped);
                 }
             }
         }
     }
+
+    /** the point of the injector being remapped that a T row's "-" drops (none: null) */
+    static String droppedPoint;
+
+    /** the handlers whose injector a T row's "-" dropped (class and MixinPoints key): no point to compare */
+    static final Set<String> droppedHandlers = new HashSet<>();
 
     /** the mixin handler whose annotation is being remapped: class, name, desc, annotation */
     static String[] currentHandler;
@@ -6377,6 +6467,11 @@ public class Convert {
                     for (String method : injectorMethods) {
                         retarget = retarget != null ? retarget : pointRetargets.get(t + "." + method + " " + target);
                     }
+                }
+                if ("-".equals(retarget)) {
+                    // a T row's "-": the lower game doesn't do what the injector changes there; the injector goes
+                    droppedPoint = target;
+                    continue;
                 }
                 if (retarget != null) {
                     // a T row: the call 1.20.6's code makes there for the same value; "<target> after": the point just
