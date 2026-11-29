@@ -118,4 +118,182 @@ public final class TailAdapters {
     public static boolean requiredNonEmpty(net.minecraft.resources.RegistryDataLoader.RegistryData<?> data) {
         return ((RequiredNonEmpty) (Object) data).ladder$requiredNonEmpty();
     }
+
+    /** 1.21's {@code stack.hurtEnemy(target, attacker)}: 1.20.6's (its stat and its post-hurt effects), and whether the item hurt */
+    public static boolean hurtEnemy(net.minecraft.world.item.ItemStack stack, LivingEntity target, net.minecraft.world.entity.player.Player attacker) {
+        net.minecraft.world.item.Item item = stack.getItem();
+        net.minecraft.world.item.enchantment.ItemEnchantments enchantments = stack.getEnchantments();
+        if (item.hurtEnemy(stack, target, attacker)) {
+            attacker.awardStat(net.minecraft.stats.Stats.ITEM_USED.get(item));
+            net.minecraft.world.item.enchantment.EnchantmentHelper.doPostItemStackHurtEffects(attacker, target, enchantments);
+            return true;
+        }
+        return false;
+    }
+
+    /** 1.21's {@code entity.getExperienceReward(level, killer)}: 1.20.6's experience of the entity */
+    public static int getExperienceReward(LivingEntity entity, net.minecraft.server.level.ServerLevel level, @Nullable Entity killer) {
+        return entity.getExperienceReward();
+    }
+
+    /** 1.21's {@code TamableAnimal.canTeleportTo(pos)}: a walkable free place (a flying animal may stand on leaves) */
+    public static boolean canTeleportTo(TamableAnimal animal, BlockPos pos) {
+        if (WalkNodeEvaluator.getPathTypeStatic(animal, pos) != PathType.WALKABLE) {
+            return false;
+        }
+        if (!(animal instanceof FlyingAnimal) && animal.level().getBlockState(pos.below()).getBlock() instanceof LeavesBlock) {
+            return false;
+        }
+        return animal.level().noCollision(animal, animal.getBoundingBox().move(pos.subtract(animal.blockPosition())));
+    }
+
+    /** NeoForge 21's {@code level.getCapability(cap, pos)} of a capability without context */
+    @Nullable
+    public static <T> T getCapability(net.neoforged.neoforge.common.extensions.ILevelExtension level, net.neoforged.neoforge.capabilities.BlockCapability<T, Void> cap, BlockPos pos) {
+        return level.getCapability(cap, pos, null);
+    }
+
+    /** NeoForge 21's {@code level.getCapability(cap, pos, state, blockEntity)} of a capability without context */
+    @Nullable
+    public static <T> T getCapability(net.neoforged.neoforge.common.extensions.ILevelExtension level, net.neoforged.neoforge.capabilities.BlockCapability<T, Void> cap, BlockPos pos,
+            @Nullable net.minecraft.world.level.block.state.BlockState state, @Nullable net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        return level.getCapability(cap, pos, state, blockEntity, null);
+    }
+
+    /** 1.21's {@code raider.applyRaidBuffs(level, wave, captain)}: 1.20.6's of the wave and captain */
+    public static void applyRaidBuffs(net.minecraft.world.entity.raid.Raider raider, net.minecraft.server.level.ServerLevel level, int wave, boolean captain) {
+        raider.applyRaidBuffs(wave, captain);
+    }
+
+    /** 1.21's {@code AttributeMap.attributesToSync} and {@code attributesToUpdate}: 1.20.6's one set of dirty attributes */
+    public static java.util.Set<net.minecraft.world.entity.ai.attributes.AttributeInstance> attributesToSync(net.minecraft.world.entity.ai.attributes.AttributeMap map) {
+        return map.getDirtyAttributes();
+    }
+
+    public static java.util.Set<net.minecraft.world.entity.ai.attributes.AttributeInstance> attributesToUpdate(net.minecraft.world.entity.ai.attributes.AttributeMap map) {
+        return map.getDirtyAttributes();
+    }
+
+    /** 1.21's {@code modifiers.forEach(group, action)}: the entries of exactly that slot group */
+    public static void forEach(net.minecraft.world.item.component.ItemAttributeModifiers modifiers, net.minecraft.world.entity.EquipmentSlotGroup group,
+            java.util.function.BiConsumer<Holder<net.minecraft.world.entity.ai.attributes.Attribute>, net.minecraft.world.entity.ai.attributes.AttributeModifier> action) {
+        for (net.minecraft.world.item.component.ItemAttributeModifiers.Entry entry : modifiers.modifiers()) {
+            if (entry.slot().equals(group)) {
+                action.accept(entry.attribute(), entry.modifier());
+            }
+        }
+    }
+
+    /** NeoForge 21's {@code event.getDefaultModifiers()}: the item's original modifiers of the event's slot */
+    public static net.minecraft.world.item.component.ItemAttributeModifiers getDefaultModifiers(net.neoforged.neoforge.event.ItemAttributeModifierEvent event) {
+        net.minecraft.world.item.component.ItemAttributeModifiers.Builder builder = net.minecraft.world.item.component.ItemAttributeModifiers.builder();
+        net.minecraft.world.entity.EquipmentSlotGroup group = net.minecraft.world.entity.EquipmentSlotGroup.bySlot(event.getSlotType());
+        event.getOriginalModifiers().forEach((attribute, modifier) -> builder.add(attribute, modifier, group));
+        return builder.build();
+    }
+
+    /** NeoForge 21's {@code event.replaceModifier(attribute, modifier, group)}: one of the same id goes, this one comes (for the event's slot) */
+    public static void replaceModifier(net.neoforged.neoforge.event.ItemAttributeModifierEvent event, Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute,
+            net.minecraft.world.entity.ai.attributes.AttributeModifier modifier, net.minecraft.world.entity.EquipmentSlotGroup group) {
+        if (!group.test(event.getSlotType())) {
+            return;
+        }
+        for (net.minecraft.world.entity.ai.attributes.AttributeModifier old : java.util.List.copyOf(event.getModifiers().get(attribute))) {
+            if (old.id().equals(modifier.id())) {
+                event.removeModifier(attribute, old);
+            }
+        }
+        event.addModifier(attribute, modifier);
+    }
+
+    /** NeoForge 21's {@code new Compostable(chance, canVillagerCompost)}: 1.20.6's chance (villagers compost by 1.20.6's own rule) */
+    public static float compostChance(float chance, boolean canVillagerCompost) {
+        return chance;
+    }
+
+    /** 1.21's {@code ShapedRecipePattern.symmetrical}: the pattern reads the same mirrored */
+    public static boolean symmetrical(net.minecraft.world.item.crafting.ShapedRecipePattern pattern) {
+        int width = pattern.width(), height = pattern.height();
+        net.minecraft.core.NonNullList<net.minecraft.world.item.crafting.Ingredient> ingredients = pattern.ingredients();
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width / 2; x++) {
+                if (!ingredients.get(y * width + x).equals(ingredients.get(y * width + width - 1 - x))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** 1.21's {@code effect.addAttributeModifier(attribute, id, amount, operation)}: 1.20.6's of the id's UUID */
+    public static net.minecraft.world.effect.MobEffect addAttributeModifier(net.minecraft.world.effect.MobEffect effect,
+            Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute, net.minecraft.resources.ResourceLocation id, double amount,
+            net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation operation) {
+        return effect.addAttributeModifier(attribute, AttributeIds.uuid(id).toString(), amount, operation);
+    }
+
+    /** the K row's UUID of 1.21's {@code new MobEffect.AttributeTemplate(id, amount, operation)} */
+    public static java.util.UUID templateUuid(net.minecraft.resources.ResourceLocation id, double amount, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation operation) {
+        return AttributeIds.uuid(id);
+    }
+
+    /** 1.21's {@code entry.matches(attribute, id)}: the same attribute and the id's modifier */
+    public static boolean matches(net.minecraft.world.item.component.ItemAttributeModifiers.Entry entry, Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute,
+            net.minecraft.resources.ResourceLocation id) {
+        return entry.attribute().equals(attribute) && entry.modifier().id().equals(AttributeIds.uuid(id));
+    }
+
+    // ---------------------------------------------------------------- a block's experience drop (NeoForge 21's getExpDrop)
+
+    /** the A plan's level of NeoForge 21's getExpDrop: 1.20.6 passes a reader (the level it is) */
+    @Nullable
+    public static net.minecraft.world.level.LevelAccessor accessorOf(net.minecraft.world.level.LevelReader level) {
+        return level instanceof net.minecraft.world.level.LevelAccessor accessor ? accessor : null;
+    }
+
+    @Nullable
+    public static net.minecraft.world.level.block.entity.BlockEntity blockEntityAt(net.minecraft.world.level.LevelReader level, BlockPos pos) {
+        return level.getBlockEntity(pos);
+    }
+
+    /** the breaker 1.20.6 doesn't pass */
+    @Nullable
+    public static Entity noBreaker() {
+        return null;
+    }
+
+    /** the tool of 1.20.6's fortune and silk touch levels (1.20.6 passes the levels: a stand-in stack that has them) */
+    public static net.minecraft.world.item.ItemStack toolWith(int fortune, int silkTouch) {
+        if (fortune <= 0 && silkTouch <= 0) {
+            return net.minecraft.world.item.ItemStack.EMPTY;
+        }
+        net.minecraft.world.item.ItemStack tool = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK);
+        if (fortune > 0) {
+            tool.enchant(net.minecraft.world.item.enchantment.Enchantments.FORTUNE, fortune);
+        }
+        if (silkTouch > 0) {
+            tool.enchant(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH, silkTouch);
+        }
+        return tool;
+    }
+
+    /** a mod's write of the pattern's symmetry: 1.20.6 computes it from the pattern (nothing to keep) */
+    public static void setSymmetrical(net.minecraft.world.item.crafting.ShapedRecipePattern pattern, boolean symmetrical) {
+    }
+
+    /** a mod's swap of the attribute sets (lithium's faster sets): 1.20.6 keeps its own one set (nothing to swap) */
+    public static void setAttributesToSync(net.minecraft.world.entity.ai.attributes.AttributeMap map, java.util.Set<?> set) {
+    }
+
+    public static void setAttributesToUpdate(net.minecraft.world.entity.ai.attributes.AttributeMap map, java.util.Set<?> set) {
+    }
+
+    /** NeoForge 21's {@code block.getExpDrop(state, level, pos, blockEntity, breaker, tool)}: 20.6's of the tool's fortune and silk touch */
+    public static int getExpDrop(net.neoforged.neoforge.common.extensions.IBlockExtension block, net.minecraft.world.level.block.state.BlockState state,
+            net.minecraft.world.level.LevelAccessor level, BlockPos pos, @Nullable net.minecraft.world.level.block.entity.BlockEntity blockEntity,
+            @Nullable Entity breaker, net.minecraft.world.item.ItemStack tool) {
+        int fortune = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.FORTUNE, tool);
+        int silk = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH, tool);
+        return block.getExpDrop(state, level, level.getRandom(), pos, fortune, silk);
+    }
 }

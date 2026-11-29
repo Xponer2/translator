@@ -62,14 +62,16 @@ tasks.named('compileJava') {
         classes.each { f ->
             def n = nodes[f]
             boolean changed = false
-            if (!added.containsKey(n.name)) {
+            // (a template's references to itself stay: the shape patch makes them the game class's; its references to
+            // another template are rewritten as any class's)
+            if (true) {
                 n.methods.each { m ->
                     m.instructions.each { insn ->
-                        if (insn.getClass().simpleName == 'MethodInsnNode' && added.containsKey(insn.owner)) {
+                        if (insn.getClass().simpleName == 'MethodInsnNode' && added.containsKey(insn.owner) && insn.owner != n.name) {
                             insn.owner = added[insn.owner]
                             insn.itf = false
                             changed = true
-                        } else if (insn.getClass().simpleName == 'TypeInsnNode' && added.containsKey(insn.desc)) {
+                        } else if (insn.getClass().simpleName == 'TypeInsnNode' && added.containsKey(insn.desc) && insn.desc != n.name) {
                             // (a cast to the template, for a call of an instance method an adapters' mixin adds to the class)
                             insn.desc = added[insn.desc]
                             changed = true

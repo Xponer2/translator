@@ -31,6 +31,11 @@ public final class EntityArgs {
     }
 
     /** the server level of an entity's server-side hook (1.21 passes it; 1.20.6 runs these hooks on the server only) */
+    /** a raider's level (the A plan of 1.21's applyRaidBuffs) */
+    public static ServerLevel level(net.minecraft.world.entity.raid.Raider raider) {
+        return level((LivingEntity) raider);
+    }
+
     public static ServerLevel level(LivingEntity entity) {
         return (ServerLevel) entity.level();
     }

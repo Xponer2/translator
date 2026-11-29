@@ -2630,6 +2630,12 @@ public class Convert {
                         // the adapters' mixin gives the bottom class this field
                         return cur;
                     }
+                    if (i + 2 == versions.size() && cur.kind() == 'M' && Stage0.mapClass(from, to, cur.cls()) != null
+                            && shapeAdded(Stage0.mapClass(from, to, cur.cls()), cur.name(), remapper.mapMethodDesc(cur.desc()))) {
+                        // the adapters' shape patch gives the bottom class this method, which it hasn't by any shape
+                        // (1.21's EnchantmentHelper.doPostAttackEffectsWithItemSource)
+                        return new Stage0.Ref(cur.kind(), Stage0.mapClass(from, to, cur.cls()), cur.name(), cur.desc());
+                    }
                     if (i + 2 == versions.size() && cur.kind() == 'M' && adapterAddsMethod(Stage0.mapClass(from, to, cur.cls()) == null ? cur.cls()
                             : Stage0.mapClass(from, to, cur.cls()), cur.name(), cur.desc())) {
                         // the adapters' mixin gives the bottom class this method (in the upper game's shape)

@@ -53,6 +53,34 @@ public final class EnchantmentEffects {
     }
 
     /** 1.21's {@code EnchantmentTags.CURSE} (the adapters' data gives the tag below) */
+    private static final TagKey<Enchantment> PREVENTS_DECORATED_POT_SHATTERING = TagKey.create(Registries.ENCHANTMENT, new ResourceLocation("minecraft", "prevents_decorated_pot_shattering"));
+
+    /** 1.21's {@code EnchantmentTags.PREVENTS_DECORATED_POT_SHATTERING} (the adapters give its data, as 1.21's) */
+    public static TagKey<Enchantment> preventsDecoratedPotShattering() {
+        return PREVENTS_DECORATED_POT_SHATTERING;
+    }
+
+    private static final TagKey<Enchantment> PREVENTS_INFESTED_SPAWNS = TagKey.create(Registries.ENCHANTMENT, new ResourceLocation("minecraft", "prevents_infested_spawns"));
+
+    /** 1.21's {@code EnchantmentTags.PREVENTS_INFESTED_SPAWNS} (the adapters give its data, as 1.21's) */
+    public static TagKey<Enchantment> preventsInfestedSpawns() {
+        return PREVENTS_INFESTED_SPAWNS;
+    }
+
+    private static final TagKey<Enchantment> IN_ENCHANTING_TABLE = TagKey.create(Registries.ENCHANTMENT, new ResourceLocation("minecraft", "in_enchanting_table"));
+
+    /** 1.21's {@code EnchantmentTags.IN_ENCHANTING_TABLE} (the adapters give its data, as 1.21's) */
+    public static TagKey<Enchantment> inEnchantingTable() {
+        return IN_ENCHANTING_TABLE;
+    }
+
+    private static final TagKey<Enchantment> ON_RANDOM_LOOT = TagKey.create(Registries.ENCHANTMENT, new ResourceLocation("minecraft", "on_random_loot"));
+
+    /** 1.21's {@code EnchantmentTags.ON_RANDOM_LOOT} (the adapters give its data, as 1.21's) */
+    public static TagKey<Enchantment> onRandomLoot() {
+        return ON_RANDOM_LOOT;
+    }
+
     public static TagKey<Enchantment> curse() {
         return CURSE;
     }

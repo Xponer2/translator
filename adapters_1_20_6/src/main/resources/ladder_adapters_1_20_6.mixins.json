@@ -43,6 +43,12 @@
     "MobAttackMixin",
     "EnchantmentTableMixin",
     "XpOrbTargetingMixin",
+    "ArmorHurtMixin",
+    "EnchantmentMatchingMixin",
+    "FishingRodMixin",
+    "RecipePlacementMixin",
+    "LivingHooksMixin",
+    "PlayerDamageMixin",
     "RegistryDataFlagMixin",
     "RegistryDataFlagMixin$Loader"
   ],

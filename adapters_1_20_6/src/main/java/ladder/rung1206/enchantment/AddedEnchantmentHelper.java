@@ -87,4 +87,54 @@ public final class AddedEnchantmentHelper {
             }
         }
     }
+
+    /** 1.21's {@code runIterationOnEquipment(entity, visitor)}: each equipped stack through runIterationOnItem (accessories aims at both) */
+    public static void runIterationOnEquipment(LivingEntity entity, ladder.carried_1_20_6.net.minecraft.world.item.enchantment.EnchantmentHelper$EnchantmentInSlotVisitor visitor) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            runIterationOnItem(entity.getItemBySlot(slot), slot, entity, visitor);
+        }
+    }
+
+    /** 1.21's {@code runIterationOnItem(stack, slot, entity, visitor)}: each enchantment of the stack that acts in the slot */
+    public static void runIterationOnItem(ItemStack stack, EquipmentSlot slot, LivingEntity entity, ladder.carried_1_20_6.net.minecraft.world.item.enchantment.EnchantmentHelper$EnchantmentInSlotVisitor visitor) {
+        // 1.21's shape: the stack's enchantments (NeoForge's getAllEnchantments: Quark's point), each that matches the
+        // slot (accessories' point) visited with the stack in use
+        if (!stack.isEmpty()) {
+            ItemEnchantments enchantments = stack.getAllEnchantments();
+            ladder.carried_1_20_6.net.minecraft.world.item.enchantment.EnchantedItemInUse inUse =
+                    new ladder.carried_1_20_6.net.minecraft.world.item.enchantment.EnchantedItemInUse(stack, slot, entity);
+            for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
+                Holder<Enchantment> holder = entry.getKey();
+                if (((EnchantmentAdded) (Object) holder.value()).matchingSlot(slot)) {
+                    visitor.accept(holder, entry.getIntValue(), inUse);
+                }
+            }
+        }
+    }
+
+    /** 1.21's {@code getFishingTimeReduction(level, rod, fisher)}: lure's five seconds a level (1.20.6's fishing rod asks it: FishingRodMixin) */
+    public static float getFishingTimeReduction(net.minecraft.server.level.ServerLevel level, ItemStack rod, net.minecraft.world.entity.Entity fisher) {
+        return EnchantHelpers.getFishingTimeReduction(level, rod, fisher);
+    }
+
+    /** 1.21's {@code getFishingLuckBonus(level, rod, fisher)}: luck of the sea's level (1.20.6's fishing rod asks it: FishingRodMixin) */
+    public static int getFishingLuckBonus(net.minecraft.server.level.ServerLevel level, ItemStack rod, net.minecraft.world.entity.Entity fisher) {
+        return EnchantHelpers.getFishingLuckBonus(level, rod, fisher);
+    }
+
+    /** 1.21's {@code doPostAttackEffectsWithItemSource(level, target, source, weapon)}: 1.20.6's post-hurt effects of the target and the weapon */
+    public static void doPostAttackEffectsWithItemSource(net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.Entity target,
+            net.minecraft.world.damagesource.DamageSource source, ItemStack weapon) {
+        ladder.rung1206.misc.EnchantmentEffects.doPostAttackEffectsWithItemSource(level, target, source, weapon);
+    }
+
+    /** 1.21's {@code doPostAttackEffects(level, target, source)} */
+    public static void doPostAttackEffects(net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.Entity target, net.minecraft.world.damagesource.DamageSource source) {
+        ladder.rung1206.misc.EnchantmentEffects.doPostAttackEffects(level, target, source);
+    }
+
+    /** 1.21's {@code tickEffects(level, entity)} */
+    public static void tickEffects(net.minecraft.server.level.ServerLevel level, LivingEntity entity) {
+        EnchantHelpers.tickEffects(level, entity);
+    }
 }

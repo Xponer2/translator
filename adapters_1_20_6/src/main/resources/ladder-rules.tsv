@@ -330,8 +330,6 @@ A	net/minecraft/client/renderer/GameRenderer	renderLevel	(Lnet/minecraft/client/
 D	net/minecraft/client/renderer/GameRenderer	render	(Lnet/minecraft/client/DeltaTracker;Z)V	(FJZ)V	ladder/rung1206/render/TimeAdapters.partialTick($0),ladder/rung1206/render/TimeAdapters.nanos(),$1
 A	net/minecraft/client/renderer/GameRenderer	render	(Lnet/minecraft/client/DeltaTracker;Z)V	(FJZ)V	ladder/rung1206/bridge/Conversions.deltaTracker(0) $2
 # 1.21's enchantment effects of an attack and an enchantment tag on a stack (1.20.6's post hurt/damage hooks, damage bonus)
-X	net/minecraft/world/item/enchantment/EnchantmentHelper	doPostAttackEffects	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;)V	ladder/rung1206/misc/EnchantmentEffects	doPostAttackEffects
-X	net/minecraft/world/item/enchantment/EnchantmentHelper	doPostAttackEffectsWithItemSource	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;Lnet/minecraft/world/item/ItemStack;)V	ladder/rung1206/misc/EnchantmentEffects	doPostAttackEffectsWithItemSource
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	modifyDamage	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;F)F	ladder/rung1206/misc/EnchantmentEffects	modifyDamage
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	hasTag	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/tags/TagKey;)Z	ladder/rung1206/misc/EnchantmentEffects	hasTag
 # 1.21's portals: the adapters' own (their Entity mixin and portal code use them, a carried copy may be missing from a pack)
@@ -715,13 +713,9 @@ D	net/minecraft/world/entity/LivingEntity	dropExperience	(Lnet/minecraft/world/e
 A	net/minecraft/world/entity/LivingEntity	dropExperience	(Lnet/minecraft/world/entity/Entity;)V	()V	null
 # 1.21's EnchantmentHelper of effect components: 1.20.6's enchantments for the vanilla effects, the mods' data ones by their files
 # (getRandomItemWith of an effect component: the shape patch gives EnchantmentHelper 1.21's own, shape-patches.tsv)
-X	net/minecraft/world/item/enchantment/EnchantmentHelper	runIterationOnEquipment	(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/enchantment/EnchantmentHelper$EnchantmentInSlotVisitor;)V	ladder/rung1206/enchantment/EnchantHelpers	runIterationOnEquipment
-X	net/minecraft/world/item/enchantment/EnchantmentHelper	runIterationOnItem	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/enchantment/EnchantmentHelper$EnchantmentInSlotVisitor;)V	ladder/rung1206/enchantment/EnchantHelpers	runIterationOnItem
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	runIterationOnItem	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/enchantment/EnchantmentHelper$EnchantmentVisitor;)V	ladder/rung1206/enchantment/EnchantHelpers	runIterationOnItem
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	getHighestLevel	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/component/DataComponentType;)Lcom/mojang/datafixers/util/Pair;	ladder/rung1206/enchantment/EnchantHelpers	getHighestLevel
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	pickHighestLevel	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/component/DataComponentType;)Ljava/util/Optional;	ladder/rung1206/enchantment/EnchantHelpers	pickHighestLevel
-X	net/minecraft/world/item/enchantment/EnchantmentHelper	getFishingTimeReduction	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/Entity;)F	ladder/rung1206/enchantment/EnchantHelpers	getFishingTimeReduction
-X	net/minecraft/world/item/enchantment/EnchantmentHelper	getFishingLuckBonus	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/Entity;)I	ladder/rung1206/enchantment/EnchantHelpers	getFishingLuckBonus
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	getTridentReturnToOwnerAcceleration	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/Entity;)I	ladder/rung1206/enchantment/EnchantHelpers	getTridentReturnToOwnerAcceleration
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	getTridentSpinAttackStrength	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;)F	ladder/rung1206/enchantment/EnchantHelpers	getTridentSpinAttackStrength
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	modifyCrossbowChargingTime	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;F)F	ladder/rung1206/enchantment/EnchantHelpers	modifyCrossbowChargingTime
@@ -731,7 +725,6 @@ X	net/minecraft/world/item/enchantment/EnchantmentHelper	modifyDurabilityToRepai
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	processBlockExperience	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;I)I	ladder/rung1206/enchantment/EnchantHelpers	processBlockExperience
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	modifyKnockback	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;F)F	ladder/rung1206/enchantment/EnchantHelpers	modifyKnockback
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	processEquipmentDropChance	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;F)F	ladder/rung1206/enchantment/EnchantHelpers	processEquipmentDropChance
-X	net/minecraft/world/item/enchantment/EnchantmentHelper	tickEffects	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;)V	ladder/rung1206/enchantment/EnchantHelpers	tickEffects
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	onHitBlock	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/block/state/BlockState;Ljava/util/function/Consumer;)V	ladder/rung1206/enchantment/EnchantHelpers	onHitBlock
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	forEachModifier	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/EquipmentSlot;Ljava/util/function/BiConsumer;)V	ladder/rung1206/enchantment/EnchantHelpers	forEachModifier
 X	net/minecraft/world/item/enchantment/EnchantmentHelper	enchantItem	(Lnet/minecraft/util/RandomSource;Lnet/minecraft/world/item/ItemStack;ILnet/minecraft/core/RegistryAccess;Ljava/util/Optional;)Lnet/minecraft/world/item/ItemStack;	ladder/rung1206/enchantment/EnchantHelpers	enchantItem
@@ -740,7 +733,7 @@ X	net/minecraft/world/item/enchantment/EnchantmentHelper	enchantItem	(Lnet/minec
 F	net/minecraft/world/item/enchantment/Enchantment	CODEC	Lcom/mojang/serialization/Codec;	ladder/rung1206/enchantment/EnchantMembers	codec
 X	net/minecraft/world/item/enchantment/Enchantment	definition	()Lnet/minecraft/world/item/enchantment/Enchantment$EnchantmentDefinition;	ladder/rung1206/enchantment/EnchantMembers	definition
 X	net/minecraft/world/item/enchantment/Enchantment	exclusiveSet	()Lnet/minecraft/core/HolderSet;	ladder/rung1206/enchantment/EnchantMembers	exclusiveSet
-X	net/minecraft/world/item/enchantment/Enchantment	matchingSlot	(Lnet/minecraft/world/entity/EquipmentSlot;)Z	ladder/rung1206/enchantment/EnchantMembers	matchingSlot
+# (Enchantment.matchingSlot is added to the class: EnchantmentMatchingMixin)
 X	net/minecraft/world/item/enchantment/Enchantment	getSupportedItems	()Lnet/minecraft/core/HolderSet;	ladder/rung1206/enchantment/EnchantMembers	getSupportedItems
 X	net/minecraft/world/item/enchantment/Enchantment	runLocationChangedEffects	(Lnet/minecraft/server/level/ServerLevel;ILnet/minecraft/world/item/enchantment/EnchantedItemInUse;Lnet/minecraft/world/entity/LivingEntity;)V	ladder/rung1206/enchantment/EnchantMembers	runLocationChangedEffects
 X	net/minecraft/world/item/enchantment/Enchantment	modifyUnfilteredValue	(Lnet/minecraft/core/component/DataComponentType;Lnet/minecraft/util/RandomSource;ILorg/apache/commons/lang3/mutable/MutableFloat;)V	ladder/rung1206/enchantment/EnchantMembers	modifyUnfilteredValue
@@ -838,6 +831,45 @@ K	net/minecraft/resources/RegistryDataLoader$RegistryData	(Lnet/minecraft/resour
 X	net/minecraft/resources/RegistryDataLoader$RegistryData	requiredNonEmpty	()Z	ladder/rung1206/misc/TailAdapters	requiredNonEmpty
 # NeoForge 21's choice of the player an experience orb follows (posted where 1.20.6 takes the nearest: XpOrbTargetingMixin)
 P	net/neoforged/neoforge/entity/XpOrbTargetingEvent	ladder/rung1206/provided/event/XpOrbTargetingEvent
+# 1.21's enchantment tags (the adapters give their data as 1.21's)
+F	net/minecraft/tags/EnchantmentTags	PREVENTS_DECORATED_POT_SHATTERING	Lnet/minecraft/tags/TagKey;	ladder/rung1206/misc/EnchantmentEffects	preventsDecoratedPotShattering
+F	net/minecraft/tags/EnchantmentTags	PREVENTS_INFESTED_SPAWNS	Lnet/minecraft/tags/TagKey;	ladder/rung1206/misc/EnchantmentEffects	preventsInfestedSpawns
+F	net/minecraft/tags/EnchantmentTags	IN_ENCHANTING_TABLE	Lnet/minecraft/tags/TagKey;	ladder/rung1206/misc/EnchantmentEffects	inEnchantingTable
+F	net/minecraft/tags/EnchantmentTags	ON_RANDOM_LOOT	Lnet/minecraft/tags/TagKey;	ladder/rung1206/misc/EnchantmentEffects	onRandomLoot
+# 1.21's structure settings builder (1.20.6's settings record)
+P	net/minecraft/world/level/levelgen/structure/Structure$StructureSettings$Builder	ladder/rung1206/provided/StructureSettingsBuilder
+# small 1.21 calls: a stack's hurt of an enemy, an entity's experience, a tame animal's teleport place, NeoForge 21's context-free capabilities
+X	net/minecraft/world/item/ItemStack	hurtEnemy	(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/player/Player;)Z	ladder/rung1206/misc/TailAdapters	hurtEnemy
+X	net/minecraft/world/entity/LivingEntity	getExperienceReward	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;)I	ladder/rung1206/misc/TailAdapters	getExperienceReward
+X	net/minecraft/world/entity/TamableAnimal	canTeleportTo	(Lnet/minecraft/core/BlockPos;)Z	ladder/rung1206/misc/TailAdapters	canTeleportTo
+X	net/neoforged/neoforge/common/extensions/ILevelExtension	getCapability	(Lnet/neoforged/neoforge/capabilities/BlockCapability;Lnet/minecraft/core/BlockPos;)Ljava/lang/Object;	ladder/rung1206/misc/TailAdapters	getCapability
+X	net/neoforged/neoforge/common/extensions/ILevelExtension	getCapability	(Lnet/neoforged/neoforge/capabilities/BlockCapability;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/BlockEntity;)Ljava/lang/Object;	ladder/rung1206/misc/TailAdapters	getCapability
+# a raider's buffs take the level in 1.21 (1.20.6: the wave and whether a captain)
+M	net/minecraft/world/entity/raid/Raider	applyRaidBuffs	(Lnet/minecraft/server/level/ServerLevel;IZ)V	applyRaidBuffs	(IZ)V
+A	net/minecraft/world/entity/raid/Raider	applyRaidBuffs	(Lnet/minecraft/server/level/ServerLevel;IZ)V	(IZ)V	ladder/rung1206/entity/EntityArgs.level(this) $0 $1
+# a horse's saddle, as Saddleable's
+D	net/minecraft/world/entity/animal/horse/AbstractHorse	equipSaddle	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/sounds/SoundSource;)V	(Lnet/minecraft/sounds/SoundSource;)V	$1
+A	net/minecraft/world/entity/animal/horse/AbstractHorse	equipSaddle	(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/sounds/SoundSource;)V	(Lnet/minecraft/sounds/SoundSource;)V	ladder/rung1206/entity/EntityArgs.saddle() $0
+# NeoForge 21's armour damage event (posted where 1.20.6 damages the armour: ArmorHurtMixin)
+P	net/neoforged/neoforge/event/entity/living/ArmorHurtEvent	ladder/rung1206/provided/event/ArmorHurtEvent
+P	net/neoforged/neoforge/event/entity/living/ArmorHurtEvent$ArmorEntry	ladder/rung1206/provided/event/ArmorHurtEvent$ArmorEntry
+# more small 1.21 members (TailAdapters)
+X	net/minecraft/world/entity/raid/Raider	applyRaidBuffs	(Lnet/minecraft/server/level/ServerLevel;IZ)V	ladder/rung1206/misc/TailAdapters	applyRaidBuffs
+F	net/minecraft/world/entity/ai/attributes/AttributeMap	attributesToSync	Ljava/util/Set;	ladder/rung1206/misc/TailAdapters	attributesToSync
+F	net/minecraft/world/entity/ai/attributes/AttributeMap	attributesToUpdate	Ljava/util/Set;	ladder/rung1206/misc/TailAdapters	attributesToUpdate
+K	net/minecraft/world/entity/projectile/Fireball	(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/Level;)V	(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/entity/LivingEntity;DDDLnet/minecraft/world/level/Level;)V	ladder/rung1206/entity/ProjectileAdapters	$0,$1,powerX,powerY,powerZ,$3
+X	net/minecraft/world/item/component/ItemAttributeModifiers	forEach	(Lnet/minecraft/world/entity/EquipmentSlotGroup;Ljava/util/function/BiConsumer;)V	ladder/rung1206/misc/TailAdapters	forEach
+X	net/neoforged/neoforge/event/ItemAttributeModifierEvent	getDefaultModifiers	()Lnet/minecraft/world/item/component/ItemAttributeModifiers;	ladder/rung1206/misc/TailAdapters	getDefaultModifiers
+X	net/neoforged/neoforge/event/ItemAttributeModifierEvent	replaceModifier	(Lnet/minecraft/core/Holder;Lnet/minecraft/world/entity/ai/attributes/AttributeModifier;Lnet/minecraft/world/entity/EquipmentSlotGroup;)V	ladder/rung1206/misc/TailAdapters	replaceModifier
+K	net/neoforged/neoforge/registries/datamaps/builtin/Compostable	(FZ)V	(F)V	ladder/rung1206/misc/TailAdapters	compostChance
+F	net/minecraft/world/item/crafting/ShapedRecipePattern	symmetrical	Z	ladder/rung1206/misc/TailAdapters	symmetrical
+X	net/minecraft/world/effect/MobEffect	addAttributeModifier	(Lnet/minecraft/core/Holder;Lnet/minecraft/resources/ResourceLocation;DLnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;)Lnet/minecraft/world/effect/MobEffect;	ladder/rung1206/misc/TailAdapters	addAttributeModifier
+K	net/minecraft/world/effect/MobEffect$AttributeTemplate	(Lnet/minecraft/resources/ResourceLocation;DLnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;)V	(Ljava/util/UUID;DLnet/minecraft/world/entity/ai/attributes/AttributeModifier$Operation;)V	ladder/rung1206/misc/TailAdapters	templateUuid,$1,$2
+X	net/minecraft/world/item/component/ItemAttributeModifiers$Entry	matches	(Lnet/minecraft/core/Holder;Lnet/minecraft/resources/ResourceLocation;)Z	ladder/rung1206/misc/TailAdapters	matches
+# NeoForge 21's block experience drop of the breaker's tool (20.6: the fortune and silk touch levels; a stand-in tool has them)
+M	net/neoforged/neoforge/common/extensions/IBlockExtension	getExpDrop	(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;)I	getExpDrop	(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;II)I
+A	net/neoforged/neoforge/common/extensions/IBlockExtension	getExpDrop	(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;)I	(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/BlockPos;II)I	$0 ladder/rung1206/misc/TailAdapters.accessorOf(1) $3 ladder/rung1206/misc/TailAdapters.blockEntityAt(1,3) ladder/rung1206/misc/TailAdapters.noBreaker() ladder/rung1206/misc/TailAdapters.toolWith(4,5)
+X	net/neoforged/neoforge/common/extensions/IBlockExtension	getExpDrop	(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemStack;)I	ladder/rung1206/misc/TailAdapters	getExpDrop
 # FML 4's config members mods reach by reflection (moonlight's and modelfix's config holders, Zeta's config watcher):
 # FML 3's config loading, data and events (fml/Fml4Members), FML 4's LoadedConfig as LoadedConfig4
 Y	net/neoforged/fml/config/ConfigTracker	loadConfig	ladder/rung1206/fml/ReflectionShims
