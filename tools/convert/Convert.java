@@ -2552,6 +2552,12 @@ public class Convert {
                         // lower one of the same name (1.21's EnchantmentHelper.getRandomItemWith of an effect component)
                         return new Stage0.Ref(cur.kind(), Stage0.mapClass(from, to, cur.cls()), cur.name(), cur.desc());
                     }
+                    if (i + 2 == versions.size() && cur.kind() == 'M' && Stage0.mapClass(from, to, cur.cls()) != null
+                            && adapterAddsMethod(Stage0.mapClass(from, to, cur.cls()), s.to().name(), remapper.mapMethodDesc(cur.desc()))) {
+                        // an adapters' mixin gives the bottom class this method in the upper shape beside the lower one
+                        // of the same name (1.21's Util.OS.getOpenUriArguments of a URI, 20.6's getOpenUrlArguments of a URL)
+                        return new Stage0.Ref(cur.kind(), Stage0.mapClass(from, to, cur.cls()), s.to().name(), cur.desc());
+                    }
                     // (an M row names the lower hook itself: it wins over the one found by the name, 1.21's
                     // getRecipeFor(type, input, level, last) whose game call sites below are getRecipeFor(type, container, level))
                     Stage0.Ref named = cur.name().equals("<init>") ? null : movedMember(i, cur);
@@ -5785,16 +5791,26 @@ public class Convert {
             if (shadow == null || MixinPoints.value(shadow, "aliases") != null || m.name.indexOf('$') < 0) {
                 continue;
             }
+            // (the bridge of this name whose lower method is the target's own: several classes' bridges share a name,
+            // 1.21's VertexConsumer.addVertex(FFF) and BufferBuilder's)
+            List<String> targets = mixinTargetsOf(mixin);
             Stage0.Ref end = null;
+            boolean overrideOnly = false;
+            boolean targetOwn = false;
             for (var e : bridgeEnds.entrySet()) {
                 if (e.getKey().endsWith("." + m.name)) {
-                    end = e.getValue();
-                    break;
+                    boolean own = targets.contains(e.getValue().cls());
+                    if (end == null || own && !targetOwn) {
+                        end = e.getValue();
+                        overrideOnly = e.getKey().startsWith(OVERRIDE_ONLY);
+                        targetOwn = own;
+                    }
                 }
             }
-            if (end == null || !end.name().equals(m.name.substring(0, m.name.indexOf('$')))) {
+            if (end == null) {
                 continue;
             }
+            boolean sameName = end.name().equals(m.name.substring(0, m.name.indexOf('$')));
             boolean called = false;
             for (MethodNode other : mixin.methods) {
                 for (AbstractInsnNode insn : other.instructions) {
@@ -5802,8 +5818,48 @@ public class Convert {
                 }
             }
             if (!called) {
+                if (sameName || overrideOnly || targetOwn) {
+                    m.name = end.name();
+                    m.desc = end.desc();
+                }
+            } else if (!sameName || overrideOnly) {
+                // the mixin calls it, and no bridge takes a call of it (1.21's VertexConsumer.addVertex(FFF), 1.20.6's
+                // vertex(DDD) by an M row, whose calls an X row's adapter takes): the mixin's calls go to that adapter (the
+                // receiver first) and the shadow becomes the lower method's; with no X row, the shadow takes the lower
+                // name and shadowHelpers makes a converting helper for the calls (a class mixin's: not an interface's)
+                String bridged = m.name;
+                String upperName = bridged.substring(0, bridged.indexOf('$'));
+                String[] x = null;
+                String xOwner = null;
+                for (String t : mixinTargetsOf(mixin)) {
+                    x = redirects.get(t + "." + upperName + " " + m.desc);
+                    if (x != null) {
+                        xOwner = t;
+                        break;
+                    }
+                }
+                if (x == null && (mixin.access & Opcodes.ACC_INTERFACE) != 0) {
+                    continue;
+                }
+                for (MethodNode other : mixin.methods) {
+                    for (AbstractInsnNode insn : other.instructions) {
+                        if (insn instanceof MethodInsnNode call && call.owner.equals(mixin.name) && call.name.equals(bridged) && call.desc.equals(m.desc)) {
+                            if (x != null) {
+                                call.setOpcode(Opcodes.INVOKESTATIC);
+                                call.owner = x[0];
+                                call.name = x[1];
+                                call.desc = "(L" + xOwner + ";" + call.desc.substring(1);
+                                call.itf = false;
+                            } else {
+                                call.name = end.name();
+                            }
+                        }
+                    }
+                }
                 m.name = end.name();
-                m.desc = end.desc();
+                if (x != null) {
+                    m.desc = end.desc();
+                }
             }
         }
         shadowHelpers(mixin);

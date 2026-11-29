@@ -200,6 +200,23 @@ public final class SmallAdapters {
         return 0xFF000000 | Math.round(c[0] * 255.0F) << 16 | Math.round(c[1] * 255.0F) << 8 | Math.round(c[2] * 255.0F);
     }
 
+    /** a write of 1.21's {@code dye.textureDiffuseColor} (a mod's own colours): 1.20.6's float RGB of the ARGB */
+    public static void setTextureDiffuseColor(DyeColor dye, int argb) {
+        float[] c = dye.getTextureDiffuseColors();
+        c[0] = (argb >> 16 & 0xFF) / 255.0F;
+        c[1] = (argb >> 8 & 0xFF) / 255.0F;
+        c[2] = (argb & 0xFF) / 255.0F;
+    }
+
+    /** 1.21's {@code properties.offsetFunction}: 1.20.6's, or 1.21's default (no offset) when it has none */
+    public static net.minecraft.world.level.block.state.BlockBehaviour.OffsetFunction offsetFunction(
+            net.minecraft.world.level.block.state.BlockBehaviour.Properties properties) {
+        return properties.offsetFunction.orElse(NO_OFFSET);
+    }
+
+    private static final net.minecraft.world.level.block.state.BlockBehaviour.OffsetFunction NO_OFFSET =
+            (state, level, pos) -> net.minecraft.world.phys.Vec3.ZERO;
+
     /** 1.21's {@code settings.setLiquidSettings(liquids)}: 1.20.6 keeps liquids (waterlogs) or not */
     public static net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings setLiquidSettings(
             net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings settings,

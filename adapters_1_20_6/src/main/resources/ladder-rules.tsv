@@ -844,3 +844,14 @@ Y	net/neoforged/fml/config/ConfigTracker	loadConfig	ladder/rung1206/fml/Reflecti
 Y	net/neoforged/fml/config/ModConfig	setConfig	ladder/rung1206/fml/ReflectionShims
 Y	net/neoforged/fml/config/ModConfig	lock	ladder/rung1206/fml/ReflectionShims
 Y	net/neoforged/fml/config/LoadedConfig	<class>	ladder/rung1206/fml/ReflectionShims
+# NeoForge 21's GUI layer manager renders with the DeltaTracker (20.6: the partial tick)
+M	net/neoforged/neoforge/client/gui/GuiLayerManager	render	(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V	render	(Lnet/minecraft/client/gui/GuiGraphics;F)V
+M	net/neoforged/neoforge/client/gui/GuiLayerManager	renderInner	(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V	renderInner	(Lnet/minecraft/client/gui/GuiGraphics;F)V
+# NeoForge 21's loot condition of an item ability is 20.6's of a tool action (its field "ability": CanToolPerformActionMixin)
+R	net/neoforged/neoforge/common/loot/CanItemPerformAbility	net/neoforged/neoforge/common/loot/CanToolPerformAction
+# 1.21's dye colour as one ARGB int (1.20.6: its float RGB; a write sets those)
+F	net/minecraft/world/item/DyeColor	textureDiffuseColor	I	ladder/rung1206/misc/SmallAdapters	textureDiffuseColor
+# 1.21's block offset function, always one (1.20.6: optional, none for no offset)
+F	net/minecraft/world/level/block/state/BlockBehaviour$Properties	offsetFunction	Lnet/minecraft/world/level/block/state/BlockBehaviour$OffsetFunction;	ladder/rung1206/misc/SmallAdapters	offsetFunction
+# 1.21's multi-variant bake without the model's location (1.20.6 takes one)
+D	net/minecraft/client/renderer/block/model/MultiVariant	bake	(Lnet/minecraft/client/resources/model/ModelBaker;Ljava/util/function/Function;Lnet/minecraft/client/resources/model/ModelState;)Lnet/minecraft/client/resources/model/BakedModel;	(Lnet/minecraft/client/resources/model/ModelBaker;Ljava/util/function/Function;Lnet/minecraft/client/resources/model/ModelState;Lnet/minecraft/resources/ResourceLocation;)Lnet/minecraft/client/resources/model/BakedModel;	$0,$1,$2,ladder/rung1206/client/ModelAdapters.unknownModel()

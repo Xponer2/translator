@@ -7,6 +7,8 @@
   "mixins": [
     "ShapeTargetsMixin",
     "ExperienceOrbRepairMixin",
+    "CanToolPerformActionMixin",
+    "UtilOsUriMixin",
     "EntityAccess",
     "UseDurationMixin",
     "StackUseDurationMixin",
@@ -58,6 +60,7 @@
     "MinecraftSearchTreesMixin",
     "ClientPacketListenerRecipesMixin",
     "ClientHooksTooltipElementsMixin",
+    "EntityOutlineGeneratorColorMixin",
     "ClientExtensionsMixin",
     "UseDurationClientSites$HandRenderer",
     "UseDurationClientSites$Properties",
