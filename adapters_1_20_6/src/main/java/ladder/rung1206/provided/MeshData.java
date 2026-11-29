@@ -16,6 +16,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
  */
 public final class MeshData implements AutoCloseable {
     private final BufferBuilder.RenderedBuffer buffer;
+    /** the handles of 1.21's vertexBuffer and indexBuffer fields, made when a mod reads them (render/MeshResults) */
+    private Handle[] handles;
 
     public MeshData(BufferBuilder.RenderedBuffer buffer) {
         this.buffer = buffer;
@@ -49,9 +51,42 @@ public final class MeshData implements AutoCloseable {
         return null;
     }
 
+    /** the handle of field i (0 vertices, 1 indices), made the first time */
+    public synchronized Object handle(int i, java.util.function.Supplier<? extends Handle> make) {
+        if (this.handles == null) {
+            this.handles = new Handle[2];
+        }
+        if (this.handles[i] == null) {
+            this.handles[i] = make.get();
+        }
+        return this.handles[i].value();
+    }
+
     @Override
     public void close() {
-        this.buffer.release();
+        boolean kept = false;
+        Handle[] made;
+        synchronized (this) {
+            made = this.handles;
+        }
+        if (made != null) {
+            for (Handle handle : made) {
+                if (handle != null && handle.closeAndKept()) {
+                    // (a mod kept the buffer past its use: 1.21 frees none of it then)
+                    kept = true;
+                }
+            }
+        }
+        if (!kept) {
+            this.buffer.release();
+        }
+    }
+
+    /** a handle of 1.21's buffer fields: its value, and its close, which a mod may cancel (then it stays open) */
+    public interface Handle {
+        Object value();
+
+        boolean closeAndKept();
     }
 
     /** 1.21's {@code MeshData.DrawState} */
