@@ -647,6 +647,7 @@ public class Convert {
     static void checkReflection(ClassNode node) {
         Stage0.Version bottom = versions.get(versions.size() - 1);
         String shim = null;
+        Set<AbstractInsnNode> shimLookups = new HashSet<>();
         for (MethodNode m : node.methods) {
             String owner = null, name = null;
             for (AbstractInsnNode insn : m.instructions) {
@@ -673,6 +674,7 @@ public class Convert {
                 } else if (insn instanceof MethodInsnNode call && REFLECTION.contains(call.owner + "." + call.name)) {
                     String target = owner != null && name != null ? reflectionShims.get(owner + "." + name) : null;
                     if (target != null) {
+                        shimLookups.add(call);
                         if (call.getOpcode() != Opcodes.INVOKESTATIC) {
                             call.desc = "(L" + call.owner + ";" + call.desc.substring(1);
                             call.setOpcode(Opcodes.INVOKESTATIC);
@@ -694,20 +696,136 @@ public class Convert {
             }
         }
         if (shim != null) {
-            for (MethodNode m : node.methods) {
-                for (AbstractInsnNode insn : m.instructions) {
-                    if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKEVIRTUAL) {
-                        String use = SHIM_USES.get(call.owner + "." + call.name + call.desc);
-                        if (use != null) {
-                            call.desc = "(L" + call.owner + ";" + call.desc.substring(1);
-                            call.setOpcode(Opcodes.INVOKESTATIC);
-                            call.owner = shim;
-                            call.name = use;
+            shimUses(node, shim, shimLookups);
+        }
+    }
+
+    /**
+     * The uses of what the shimmed lookups gave (their Method or Field, through locals, casts and the class's own private
+     * fields): Method.invoke, Field.get and set go to the shim, every other reflective use stays the mod's own (its
+     * access checked from its class, as before). A shimmed member that leaves the class (passed on, returned, kept in a
+     * field another class can read) is a problem: its uses there would reach the stand-in as they are.
+     */
+    static void shimUses(ClassNode node, String shim, Set<AbstractInsnNode> lookups) {
+        Set<String> holders = new HashSet<>();
+        Map<MethodNode, org.objectweb.asm.tree.analysis.Frame<org.objectweb.asm.tree.analysis.SourceValue>[]> frames = new HashMap<>();
+        for (MethodNode m : node.methods) {
+            if (m.instructions.size() == 0) {
+                continue;
+            }
+            try {
+                frames.put(m, new org.objectweb.asm.tree.analysis.Analyzer<>(keptSources()).analyze(node.name, m));
+            } catch (org.objectweb.asm.tree.analysis.AnalyzerException e) {
+                problem("reflection on a member the adapters shim, in a method the converter can't follow (" + node.name + "." + m.name + ")");
+            }
+        }
+        List<MethodInsnNode> uses = new ArrayList<>();
+        Set<String> escapes = new TreeSet<>();
+        for (int round = 0; round < 4; round++) {
+            int before = holders.size();
+            uses.clear();
+            escapes.clear();
+            for (var e : frames.entrySet()) {
+                MethodNode m = e.getKey();
+                AbstractInsnNode[] insns = m.instructions.toArray();
+                for (int k = 0; k < insns.length; k++) {
+                    org.objectweb.asm.tree.analysis.Frame<org.objectweb.asm.tree.analysis.SourceValue> f = e.getValue()[k];
+                    if (f == null) {
+                        continue;
+                    }
+                    AbstractInsnNode insn = insns[k];
+                    int consumed = consumedValues(insn);
+                    for (int c = 0; c < consumed; c++) {
+                        org.objectweb.asm.tree.analysis.SourceValue v = f.getStack(f.getStackSize() - consumed + c);
+                        if (!fromShim(v, lookups, holders, node.name)) {
+                            continue;
+                        }
+                        if (insn instanceof MethodInsnNode call) {
+                            boolean receiver = call.getOpcode() != Opcodes.INVOKESTATIC && c == 0;
+                            if (receiver && SHIM_USES.containsKey(call.owner + "." + call.name + call.desc)) {
+                                uses.add(call);
+                            } else if (!receiver || !call.owner.startsWith("java/lang/reflect/")) {
+                                escapes.add("passed to " + call.owner + "." + call.name + " in " + m.name);
+                            }
+                        } else if (insn instanceof FieldInsnNode put && (insn.getOpcode() == Opcodes.PUTFIELD || insn.getOpcode() == Opcodes.PUTSTATIC)
+                                && c == consumed - 1) {
+                            FieldNode field = node.fields.stream().filter(x -> x.name.equals(put.name) && x.desc.equals(put.desc)).findFirst().orElse(null);
+                            if (put.owner.equals(node.name) && field != null && (field.access & Opcodes.ACC_PRIVATE) != 0) {
+                                holders.add(put.name + " " + put.desc);
+                            } else {
+                                escapes.add("kept in " + put.owner + "." + put.name + ", which other classes can read");
+                            }
+                        } else if (insn.getOpcode() == Opcodes.ARETURN) {
+                            escapes.add("returned by " + m.name);
+                        } else if (insn.getOpcode() != Opcodes.CHECKCAST && insn.getOpcode() != Opcodes.IFNULL && insn.getOpcode() != Opcodes.IFNONNULL
+                                && insn.getOpcode() != Opcodes.ASTORE && insn.getOpcode() != Opcodes.POP && insn.getOpcode() != Opcodes.DUP
+                                && insn.getOpcode() != Opcodes.IF_ACMPEQ && insn.getOpcode() != Opcodes.IF_ACMPNE && insn.getOpcode() != Opcodes.MONITORENTER
+                                && insn.getOpcode() != Opcodes.MONITOREXIT) {
+                            escapes.add("used by opcode " + insn.getOpcode() + " in " + m.name);
                         }
                     }
                 }
             }
+            if (holders.size() == before) {
+                break;
+            }
         }
+        for (String escape : escapes) {
+            problem("a member the adapters shim, looked up by reflection, leaves its class (" + escape + ") (" + node.name + ")");
+        }
+        for (MethodInsnNode call : uses) {
+            String use = SHIM_USES.get(call.owner + "." + call.name + call.desc);
+            call.desc = "(L" + call.owner + ";" + call.desc.substring(1);
+            call.setOpcode(Opcodes.INVOKESTATIC);
+            call.owner = shim;
+            call.name = use;
+        }
+    }
+
+    /** whether a value comes from a shimmed lookup, or a read of one of the class's private fields that hold one */
+    static boolean fromShim(org.objectweb.asm.tree.analysis.SourceValue v, Set<AbstractInsnNode> lookups, Set<String> holders, String owner) {
+        for (AbstractInsnNode src : v.insns) {
+            if (lookups.contains(src)) {
+                return true;
+            }
+            if (src instanceof FieldInsnNode get && (src.getOpcode() == Opcodes.GETFIELD || src.getOpcode() == Opcodes.GETSTATIC)
+                    && get.owner.equals(owner) && holders.contains(get.name + " " + get.desc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** the stack values an instruction takes (only those a reflective member can be: references) */
+    static int consumedValues(AbstractInsnNode insn) {
+        if (insn instanceof MethodInsnNode call) {
+            return Type.getArgumentTypes(call.desc).length + (call.getOpcode() == Opcodes.INVOKESTATIC ? 0 : 1);
+        }
+        if (insn instanceof InvokeDynamicInsnNode indy) {
+            return Type.getArgumentTypes(indy.desc).length;
+        }
+        return switch (insn.getOpcode()) {
+            case Opcodes.PUTFIELD, Opcodes.IF_ACMPEQ, Opcodes.IF_ACMPNE -> 2;
+            case Opcodes.AASTORE -> 3;
+            case Opcodes.PUTSTATIC, Opcodes.ARETURN, Opcodes.ASTORE, Opcodes.CHECKCAST, Opcodes.IFNULL, Opcodes.IFNONNULL, Opcodes.ATHROW,
+                    Opcodes.MONITORENTER, Opcodes.MONITOREXIT, Opcodes.POP, Opcodes.INSTANCEOF -> 1;
+            default -> 0;
+        };
+    }
+
+    /** ASM's source interpreter that keeps a value's sources through copies and casts (its own starts them afresh) */
+    static org.objectweb.asm.tree.analysis.SourceInterpreter keptSources() {
+        return new org.objectweb.asm.tree.analysis.SourceInterpreter(Opcodes.ASM9) {
+            @Override
+            public org.objectweb.asm.tree.analysis.SourceValue copyOperation(AbstractInsnNode insn, org.objectweb.asm.tree.analysis.SourceValue value) {
+                return value;
+            }
+
+            @Override
+            public org.objectweb.asm.tree.analysis.SourceValue unaryOperation(AbstractInsnNode insn, org.objectweb.asm.tree.analysis.SourceValue value) {
+                return insn.getOpcode() == Opcodes.CHECKCAST ? value : super.unaryOperation(insn, value);
+            }
+        };
     }
 
     /** the failures of a reflective lookup a try block can catch */
