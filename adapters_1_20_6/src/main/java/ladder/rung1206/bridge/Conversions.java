@@ -282,6 +282,12 @@ public final class Conversions {
         };
     }
 
+    /** 1.21's MeshData -> 1.20.6's rendered buffer under it (null stays null) */
+    @Nullable
+    public static com.mojang.blaze3d.vertex.BufferBuilder.RenderedBuffer renderedBuffer(@Nullable ladder.rung1206.provided.MeshData mesh) {
+        return mesh == null ? null : mesh.buffer();
+    }
+
     /**
      * A @WrapOperation of 1.21's {@code new X(a, b, c)} where 1.20.6's code calls a method on an X it has
      * ({@code builder.begin(b, c)}): the operation the handler gets makes "the new object" by calling the lower method on

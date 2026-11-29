@@ -4056,7 +4056,11 @@ public class Convert {
     static void convertDown(InsnList code, Type upper, Type lower) {
         switch (conversion(upper, lower)) {
             case 14 -> throw new IllegalStateException("no " + lower + " result of a void method");
-            case 16 -> code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, ADAPTERS + "provided/MeshData", "buffer", "()L" + RENDERED_BUFFER + ";", false));
+            case 16 -> {
+                // (null stays null: a handler that gives no mesh, drippy's in place of the loading overlay's)
+                checkAdapter(CONVERSIONS, "renderedBuffer", "(L" + ADAPTERS + "provided/MeshData;)L" + RENDERED_BUFFER + ";", "the rendered buffer of a mesh");
+                code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "renderedBuffer", "(L" + ADAPTERS + "provided/MeshData;)L" + RENDERED_BUFFER + ";", false));
+            }
             case 17 -> code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, ADAPTERS + "misc/SmallAdapters", "rgb", "(I)[F", false));
             case 1, 2 -> {
                 code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "unwrap", "(L" + HOLDER + ";)Ljava/lang/Object;", false));
@@ -6473,9 +6477,45 @@ public class Convert {
                     droppedPoint = target;
                     continue;
                 }
+                if (retarget != null && retarget.contains(" receiver ")) {
+                    // a T row "<lower target> receiver <value>": 1.20.6's code calls the lower method on the object the
+                    // upper call gives (1.21's Tesselator.begin(mode, format) is 1.20.6's builder.begin(mode, format)); a
+                    // @WrapOperation's handler is wrapped as a NEW point's is: the upper receiver the value, the
+                    // operation's result the lower receiver (newAsCallFixes)
+                    String token = retarget.substring(retarget.indexOf(" receiver ") + " receiver ".length()).trim();
+                    String lowerTarget = retarget.substring(0, retarget.indexOf(" receiver "));
+                    if (currentHandler == null || !WRAP_OPERATION.equals(currentHandler[3]) || !target.startsWith("L") || !lowerTarget.startsWith("L")) {
+                        problem("mixin point " + target + " (a T row's other receiver) of an injector other than @WrapOperation (" + where + ")");
+                        continue;
+                    }
+                    String upOwner = target.substring(1, target.indexOf(';'));
+                    String upDesc = target.substring(target.indexOf('('));
+                    String lowOwner = lowerTarget.substring(1, lowerTarget.indexOf(';'));
+                    String lowDesc = lowerTarget.substring(lowerTarget.indexOf('('));
+                    StringBuilder plan = new StringBuilder(token);
+                    for (int k = 0; k < Type.getArgumentTypes(upDesc).length; k++) {
+                        plan.append(" $").append(k);
+                    }
+                    newAsCallFixes.add(new String[] {currentHandler[0], currentHandler[1], currentHandler[2], lowOwner,
+                            "(L" + upOwner + ";" + upDesc.substring(1, upDesc.indexOf(')')) + ")V", lowDesc, plan.toString()});
+                    a.values.set(i + 1, lowerTarget);
+                    continue;
+                }
                 if (retarget != null) {
                     // a T row: the call 1.20.6's code makes there for the same value; "<target> after": the point just
                     // after that call (the upper call came right after it: a falling block's portal call after its move)
+                    String lowerCall = retarget.endsWith(" after") ? retarget.substring(0, retarget.length() - " after".length()) : retarget;
+                    if (currentHandler != null && !currentHandler[3].equals("Lorg/spongepowered/asm/mixin/injection/Inject;") && target.startsWith("L")
+                            && lowerCall.startsWith("L") && target.contains("(") && lowerCall.contains("(")
+                            && target.substring(1, target.indexOf(';')).equals(lowerCall.substring(1, lowerCall.indexOf(';')))
+                            && !remapper.mapMethodDesc(target.substring(target.indexOf('('))).equals(lowerCall.substring(lowerCall.indexOf('(')))) {
+                        // the lower call's types differ (1.21's buildOrThrow's MeshData, 1.20.6's end's RenderedBuffer): a call
+                        // injector's handler gets a wrapper of the lower types that converts its values
+                        String lowName = lowerCall.substring(lowerCall.indexOf(';') + 1, lowerCall.indexOf('('));
+                        handlerFixes.add(new HandlerFix(currentHandler[0], currentHandler[1], currentHandler[2], currentHandler[3],
+                                remapper.mapMethodDesc(target.substring(target.indexOf('('))),
+                                new Stage0.Ref('M', lowerCall.substring(1, lowerCall.indexOf(';')), lowName, lowerCall.substring(lowerCall.indexOf('('))), true));
+                    }
                     if (retarget.endsWith(" after")) {
                         retarget = retarget.substring(0, retarget.length() - " after".length());
                         if (!a.values.contains("shift")) {

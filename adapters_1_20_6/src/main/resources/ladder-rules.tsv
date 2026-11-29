@@ -39,6 +39,10 @@
 #                                             makes the lower call there for the same value (the handler fits both)
 #                                             ("<lower target> after": the point just after that call; "-": the
 #                                             lower game doesn't do what the injector changes there, which goes)
+#                                             ("<lower target> receiver <value>": the lower call is on
+#                                             another object, the upper receiver is the value (an adapter's, as in an
+#                                             A plan), a @WrapOperation's operation gives the lower receiver; a lower
+#                                             target of other types: the handler gets a converting wrapper)
 # Z <owner> <name> <desc> <provider>          an instance method above that is static below: a mixin handler into it
 #                                             becomes static, its this the provider's value ("owner.name(desc)")
 # W <class> <lower class>                     a class whose code is another class's below: a mixin into it lands on
@@ -962,3 +966,7 @@ F	net/minecraft/world/level/block/entity/JukeboxBlockEntity	jukeboxSongPlayer	Ln
 # 1.21 asks an entity for an item's equipment slot; 1.20.6's is static (the entity kept by EquipmentContext meanwhile)
 X	net/minecraft/world/entity/LivingEntity	getEquipmentSlotForItem	(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/entity/EquipmentSlot;	ladder/rung1206/entity/EquipmentContext	slotFor
 Z	net/minecraft/world/entity/LivingEntity	getEquipmentSlotForItem	(Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/entity/EquipmentSlot;	ladder/rung1206/entity/EquipmentContext.entity()Lnet/minecraft/world/entity/LivingEntity;
+# NeoForge 21's loading overlay draws with 1.21's tesselator and builder calls (drippy's loading screen wraps them): 1.20.6's
+# overlay begins the tesselator's builder itself and ends it
+T	net/neoforged/neoforge/client/loading/NeoForgeLoadingOverlay	render	Lcom/mojang/blaze3d/vertex/Tesselator;begin(Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;Lcom/mojang/blaze3d/vertex/VertexFormat;)Lcom/mojang/blaze3d/vertex/BufferBuilder;	Lcom/mojang/blaze3d/vertex/BufferBuilder;begin(Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;Lcom/mojang/blaze3d/vertex/VertexFormat;)V receiver ladder/rung1206/misc/SmallAdapters.tesselator()
+T	net/neoforged/neoforge/client/loading/NeoForgeLoadingOverlay	render	Lcom/mojang/blaze3d/vertex/BufferBuilder;buildOrThrow()Lcom/mojang/blaze3d/vertex/MeshData;	Lcom/mojang/blaze3d/vertex/BufferBuilder;end()Lcom/mojang/blaze3d/vertex/BufferBuilder$RenderedBuffer;
