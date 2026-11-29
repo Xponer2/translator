@@ -974,3 +974,8 @@ M	net/minecraft/server/level/GenerationChunkHolder	scheduleChunkGenerationTask	(
 # by collideBoundingBox again (lithium's redirect of that covers it)
 T	net/minecraft/world/entity/LivingEntity	baseTick	Lnet/minecraft/world/item/enchantment/EnchantmentHelper;tickEffects(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;)V	-
 T	net/minecraft/world/entity/Entity	collide	Lnet/minecraft/world/entity/Entity;collectColliders(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/Level;Ljava/util/List;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;	-
+# 1.21's enchantment builder and record constructor (fabric's EnchantmentEvents.MODIFY rebuilds each enchantment with them:
+# DataEnchantments fires it for the mods' data enchantments)
+P	net/minecraft/world/item/enchantment/Enchantment$Builder	ladder/rung1206/provided/EnchantmentBuilder
+X	net/minecraft/world/item/enchantment/Enchantment	enchantment	(Lnet/minecraft/world/item/enchantment/Enchantment$EnchantmentDefinition;)Lnet/minecraft/world/item/enchantment/Enchantment$Builder;	ladder/rung1206/enchantment/DataEnchantments	enchantment
+X	net/minecraft/world/item/enchantment/Enchantment	<init>	(Lnet/minecraft/network/chat/Component;Lnet/minecraft/world/item/enchantment/Enchantment$EnchantmentDefinition;Lnet/minecraft/core/HolderSet;Lnet/minecraft/core/component/DataComponentMap;)V	ladder/rung1206/enchantment/DataEnchantments	create

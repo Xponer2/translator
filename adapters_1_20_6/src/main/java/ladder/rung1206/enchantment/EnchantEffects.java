@@ -34,7 +34,45 @@ public final class EnchantEffects {
 
     /** {@code enchantment.effects()} (an X row) */
     @SuppressWarnings({"unchecked", "rawtypes"})
+    /** effects a builder gave an enchantment (fabric's MODIFY listeners'), on top of its file's */
+    private static final Map<Enchantment, DataComponentMap> ADDED = new ConcurrentHashMap<>();
+
+    static void add(Enchantment enchantment, DataComponentMap effects) {
+        ADDED.put(enchantment, effects);
+        READ.remove(enchantment);
+    }
+
     public static DataComponentMap effects(Enchantment enchantment) {
+        DataComponentMap added = ADDED.get(enchantment);
+        if (added == null) {
+            return fileEffects(enchantment);
+        }
+        DataComponentMap known = READ.get(enchantment);
+        if (known != null) {
+            return known;
+        }
+        DataComponentMap file = fileEffects(enchantment);
+        DataComponentMap.Builder both = DataComponentMap.builder().addAll(file);
+        for (var typed : added) {
+            Object fileValue = file.get(typed.type());
+            if (fileValue instanceof List<?> fileList && typed.value() instanceof List<?> addedList) {
+                // (a list component: the file's entries, then the added ones)
+                List<Object> joined = new java.util.ArrayList<>(fileList);
+                joined.addAll(addedList);
+                both.set((DataComponentType<Object>) typed.type(), joined);
+            } else {
+                both.set((DataComponentType<Object>) typed.type(), typed.value());
+            }
+        }
+        DataComponentMap result = both.build();
+        if (DataEnchantments.EFFECTS.get(enchantment) == null || !file.isEmpty()) {
+            // (kept once the file's effects could be read: they need the server's registries)
+            READ.put(enchantment, result);
+        }
+        return result;
+    }
+
+    private static DataComponentMap fileEffects(Enchantment enchantment) {
         JsonObject json = DataEnchantments.EFFECTS.get(enchantment);
         if (json == null || EnchantRegistries.enchantmentEffectComponentType() == null) {
             return DataComponentMap.EMPTY;

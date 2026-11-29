@@ -88,9 +88,15 @@ public final class DataEnchantments {
                 }
                 try (Reader reader = Files.newBufferedReader(file)) {
                     JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                    Data enchantment = new Data(definition(json), set(json, "exclusive_set"));
-                    if (json.has("effects") && json.get("effects").isJsonObject()) {
-                        EFFECTS.put(enchantment, json.getAsJsonObject("effects"));
+                    Data made = new Data(definition(json), set(json, "exclusive_set"));
+                    JsonObject effects = json.has("effects") && json.get("effects").isJsonObject() ? json.getAsJsonObject("effects") : null;
+                    if (effects != null) {
+                        EFFECTS.put(made, effects);
+                    }
+                    Enchantment enchantment = modified(id, made);
+                    if (enchantment != made && effects != null) {
+                        // (its file's effects stay its own; what a listener added comes on top: EnchantEffects)
+                        EFFECTS.put(enchantment, effects);
                     }
                     event.register(Registries.ENCHANTMENT, id, () -> enchantment);
                 } catch (RuntimeException e) {
@@ -98,6 +104,59 @@ public final class DataEnchantments {
                 }
             }
         }
+    }
+
+    /**
+     * fabric's EnchantmentEvents.MODIFY (forgified fabric API's item API, when it is loaded): 1.21 fires it for each
+     * enchantment its data registry loads (fabric's mixin into the registry loader, a path 1.20.6's enchantments never
+     * take); here for each enchantment of a mod's data, its listeners changing it through 1.21's builder
+     */
+    private static Enchantment modified(ResourceLocation id, Enchantment enchantment) {
+        try {
+            Class<?> util = Class.forName("net.fabricmc.fabric.impl.item.EnchantmentUtil", true, DataEnchantments.class.getClassLoader());
+            Class<?> source = Class.forName("net.fabricmc.fabric.api.item.v1.EnchantmentSource", true, DataEnchantments.class.getClassLoader());
+            Object mod = source.getField("MOD").get(null);
+            java.lang.reflect.Method modify = util.getMethod("modify", net.minecraft.resources.ResourceKey.class, Enchantment.class, source);
+            Object changed = modify.invoke(null, net.minecraft.resources.ResourceKey.create(Registries.ENCHANTMENT, id), enchantment, mod);
+            return changed instanceof Enchantment e ? e : enchantment;
+        } catch (ClassNotFoundException e) {
+            return enchantment;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            LOGGER.warn("fabric's enchantment listeners couldn't change {}: {}", id, e.toString());
+            return enchantment;
+        }
+    }
+
+    /** 1.21's {@code Enchantment.enchantment(definition)}: a builder of it */
+    public static ladder.rung1206.provided.EnchantmentBuilder enchantment(Enchantment.EnchantmentDefinition definition) {
+        return new ladder.rung1206.provided.EnchantmentBuilder(definition);
+    }
+
+    /**
+     * 1.21's {@code new Enchantment(description, definition, exclusiveSet, effects)}: a 1.20.6 enchantment of the definition,
+     * its exclusive set the holder set's (by tag or by entries), the effects kept for the effects engine (EnchantEffects)
+     */
+    public static Enchantment create(net.minecraft.network.chat.Component description, Enchantment.EnchantmentDefinition definition,
+            net.minecraft.core.HolderSet<Enchantment> exclusiveSet, net.minecraft.core.component.DataComponentMap effects) {
+        Data made = new Data(definition, set(exclusiveSet));
+        if (!effects.isEmpty()) {
+            EnchantEffects.add(made, effects);
+        }
+        return made;
+    }
+
+    /** an enchantment set of a holder set: its tag, or the keys of its entries */
+    private static EnchantmentSet set(net.minecraft.core.HolderSet<Enchantment> holders) {
+        if (holders == null) {
+            return EnchantmentSet.NONE;
+        }
+        Optional<TagKey<Enchantment>> tag = holders.unwrapKey();
+        if (tag.isPresent()) {
+            return new EnchantmentSet(tag, Set.of());
+        }
+        Set<ResourceLocation> ids = new LinkedHashSet<>();
+        holders.forEach(h -> h.unwrapKey().ifPresent(k -> ids.add(k.location())));
+        return new EnchantmentSet(Optional.empty(), ids);
     }
 
     private static Enchantment.EnchantmentDefinition definition(JsonObject json) {
