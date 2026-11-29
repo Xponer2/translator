@@ -538,6 +538,11 @@ public class Convert {
     }
 
     /** a class of the data generators' API (net.minecraft.data, NeoForge's data events and providers) */
+    /** the game test framework: it runs in game test runs only (runGameTestServer, the development /test command) */
+    static boolean gametestApi(String cls) {
+        return cls.startsWith("net/minecraft/gametest/") || cls.startsWith("net/neoforged/neoforge/gametest/");
+    }
+
     static boolean datagenApi(String cls) {
         return cls.startsWith("net/minecraft/data/") || cls.startsWith("net/neoforged/neoforge/data/")
                 || cls.startsWith("net/neoforged/neoforge/common/data/");
@@ -1205,7 +1210,22 @@ public class Convert {
                     // a mixin the mod's own plugin applies by the game's version (Pehkui's compat packages): one it skips
                     // below, or one it writes for the lower game itself, isn't the conversion's to bring down
                     String gate = versionGate(node.name);
-                    Set<String> before = datagen || gate != null ? new HashSet<>(problems) : null;
+                    // a mixin's own constructors never run (Mixin takes their field initialisers alone): their super call
+                    // of a constructor the superclass hasn't below isn't a problem (lithium's of 1.21's GenerationChunkHolder)
+                    Set<String> mixinSupers = new HashSet<>();
+                    if (mixinTargets.containsKey(node.name)) {
+                        for (MethodNode m : node.methods) {
+                            if (m.name.equals("<init>")) {
+                                for (AbstractInsnNode insn : m.instructions) {
+                                    if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESPECIAL && call.name.equals("<init>")
+                                            && call.owner.equals(node.superName)) {
+                                        mixinSupers.add("M " + call.owner + ".<init> " + call.desc);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Set<String> before = datagen || gate != null || !mixinSupers.isEmpty() ? new HashSet<>(problems) : null;
                     Map<String, String> landsAbove = null;
                     List<Boolean> shadowsAbove = null;
                     if (mixinTargets.containsKey(node.name)) {
@@ -1282,6 +1302,14 @@ public class Convert {
                             if (!before.contains(p)) {
                                 problems.remove(p);
                                 unverified.add("version-gated mixin " + node.name + " (" + gate + "): " + p);
+                            }
+                        }
+                    }
+                    if (!mixinSupers.isEmpty()) {
+                        for (String p : new ArrayList<>(problems)) {
+                            if (!before.contains(p) && mixinSupers.stream().anyMatch(p::contains)) {
+                                problems.remove(p);
+                                unverified.add("a mixin's own constructor (it never runs) in " + node.name + ": " + p);
                             }
                         }
                     }
@@ -1735,6 +1763,13 @@ public class Convert {
                 // (a method renamed below: the row's upper method is the hook below of that name)
                 Stage0.Ref below = hookBelow(a[0], a[1], a[2]);
                 named = below != null && below.name().equals(end.name());
+                if (!named && below == null) {
+                    // (or the lower method its calls' bridge ends in: a D row's, 1.21's onEquippedItemBroken(item, slot)
+                    // is 1.20.6's broadcastBreakEvent(slot))
+                    String[] bridged = bridgeOf(a[0], a[1], a[2], true);
+                    Stage0.Ref bridgeEnd = bridged == null ? null : bridgeEnds.get(bridged[0] + "." + bridged[1]);
+                    named = bridgeEnd != null && bridgeEnd.name().equals(end.name()) && bridgeEnd.desc().equals(end.desc());
+                }
             }
             if (named && a[3].equals(end.desc()) && remapper.mapMethodDesc(a[2]).equals(upperDesc)) {
                 String owner = remapper.map(a[0]);
@@ -1873,6 +1908,10 @@ public class Convert {
                             supers.add(0, node.superName);
                         }
                         adapterSupers.put(node.name, supers);
+                        if (supers.stream().anyMatch(s -> s.startsWith(CARRIED))) {
+                            // (it loads only on a pack whose mods name that carried class: never on a vanilla path, rt47)
+                            System.out.println("note: adapters class " + node.name + " extends or implements a carried class " + supers);
+                        }
                         if ((node.access & Opcodes.ACC_INTERFACE) != 0) {
                             adapterInterfaces.add(node.name);
                         }
@@ -1918,8 +1957,9 @@ public class Convert {
         }
         if (!targets.isEmpty() && (c.access & Opcodes.ACC_INTERFACE) == 0) {
             for (org.objectweb.asm.tree.FieldNode f : c.fields) {
-                boolean annotated = (f.visibleAnnotations != null && !f.visibleAnnotations.isEmpty())
-                        || (f.invisibleAnnotations != null && !f.invisibleAnnotations.isEmpty());
+                // (a Mixin annotation, @Shadow or @Unique; a @Nullable field is merged as it is: 1.21's Tooltip.splitWithLanguage)
+                boolean annotated = java.util.stream.Stream.of(f.visibleAnnotations, f.invisibleAnnotations).filter(java.util.Objects::nonNull)
+                        .flatMap(List::stream).anyMatch(a -> a.desc.startsWith("Lorg/spongepowered/asm/mixin/"));
                 if (!annotated && !f.name.startsWith("ladder$") && (f.access & Opcodes.ACC_SYNTHETIC) == 0) {
                     // a field the mixin merges into its target (1.21's OptionsSubScreen.list on 1.20.6)
                     targets.forEach(t -> adapterAddedFields.add(t + " " + f.name + " " + f.desc));
@@ -2693,12 +2733,26 @@ public class Convert {
             }
             start = start == null ? null : Stage0.mapClass(from, to, start);
             switch (s.outcome()) {
-                case SAME, RENAMED -> cur = s.to();
+                case SAME, RENAMED -> {
+                    if (s.outcome() == Stage0.Outcome.RENAMED && i + 2 == versions.size() && cur.kind() == 'M' && Stage0.mapClass(from, to, cur.cls()) != null
+                            && adapterAddsMethod(Stage0.mapClass(from, to, cur.cls()), cur.name(), remapper.mapMethodDesc(cur.desc()))) {
+                        // the adapters give the bottom class the upper method under its own name (it does more than the
+                        // lower one it looks renamed to: 1.21's PortalForcer.findClosestPortalPosition, a mod's point)
+                        return new Stage0.Ref(cur.kind(), Stage0.mapClass(from, to, cur.cls()), cur.name(), cur.desc());
+                    }
+                    cur = s.to();
+                }
                 case CHANGED -> {
                     if (i + 2 == versions.size() && cur.kind() == 'M' && Stage0.mapClass(from, to, cur.cls()) != null
                             && shapeAdded(Stage0.mapClass(from, to, cur.cls()), cur.name(), remapper.mapMethodDesc(cur.desc()))) {
                         // the adapters' shape patch gives the bottom class this method in the upper shape beside the
                         // lower one of the same name (1.21's EnchantmentHelper.getRandomItemWith of an effect component)
+                        return new Stage0.Ref(cur.kind(), Stage0.mapClass(from, to, cur.cls()), cur.name(), cur.desc());
+                    }
+                    if (i + 2 == versions.size() && cur.kind() == 'M' && !cur.name().equals(s.to().name()) && Stage0.mapClass(from, to, cur.cls()) != null
+                            && adapterAddsMethod(Stage0.mapClass(from, to, cur.cls()), cur.name(), remapper.mapMethodDesc(cur.desc()))) {
+                        // an adapters' mixin gives the bottom class the upper method under its own name, beside the lower
+                        // one it looks renamed to (1.21's PortalForcer.findClosestPortalPosition, 1.20.6's findPortalAround)
                         return new Stage0.Ref(cur.kind(), Stage0.mapClass(from, to, cur.cls()), cur.name(), cur.desc());
                     }
                     if (i + 2 == versions.size() && cur.kind() == 'M' && Stage0.mapClass(from, to, cur.cls()) != null
@@ -2723,6 +2777,11 @@ public class Convert {
                     if (datagenApi(cur.cls())) {
                         // the data generators' API runs in runData only, never in the game
                         unverified.add("data generation API " + cur.key() + ", changed (" + from.id + " -> " + to.id + ")");
+                        return null;
+                    }
+                    if (gametestApi(cur.cls())) {
+                        // the game test framework runs in game test runs only, never in play (embeddium's own tests)
+                        unverified.add("game test framework API " + cur.key() + ", changed (" + from.id + " -> " + to.id + ")");
                         return null;
                     }
                     if (cur.kind() == 'M' && i + 2 == versions.size() && redirects.containsKey(cur.cls() + "." + cur.name() + " " + cur.desc())
@@ -2877,7 +2936,8 @@ public class Convert {
         String cls = NEOFORGE_MOVES.get(cur.cls());
         boolean method = cur.kind() == 'M';
         String desc = method ? remapper.mapMethodDesc(cur.desc()) : remapper.mapDesc(cur.desc());
-        if (versions.get(versions.size() - 1).declaring(cls, cur.name(), desc, method) == null) {
+        if (versions.get(versions.size() - 1).declaring(cls, cur.name(), desc, method) == null
+                && !(method ? adapterAddsMethod(cls, cur.name(), desc) : adapterAddsField(cls, cur.name(), desc))) {
             problem("missing " + cur.key() + " in its renamed class " + cls + " below");
             return null;
         }
@@ -3872,6 +3932,7 @@ public class Convert {
 
     static final String RENDERED_BUFFER = "com/mojang/blaze3d/vertex/BufferBuilder$RenderedBuffer";
     static final String CALLBACK_RETURNABLE = "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable";
+    static final String CALLBACK_INFO = "org/spongepowered/asm/mixin/injection/callback/CallbackInfo";
     /** the primitive number descriptors a callback's value converts between */
     static final String NUMBERS = "BSIJFD";
 
@@ -6977,6 +7038,87 @@ public class Convert {
     }
 
     /**
+     * A non-@Inject handler whose @Local(argsOnly = true) parameters take upper arguments that the lower method has as
+     * another type converting both ways (Holder<X> of X): a wrapper takes the lower type at the same place, converts it up
+     * and calls the handler. Its other parameters are the handler's own (they don't hold a changed type). False otherwise.
+     */
+    static boolean convertedArgsLocals(ClassNode out, MethodNode h, Type[] hp, Type[] up, Type[] low, int[] map) {
+        Type[] wrapped = hp.clone();
+        int[] upperOf = new int[hp.length];
+        Arrays.fill(upperOf, -1);
+        boolean any = false;
+        for (int i = 0; i < hp.length; i++) {
+            AnnotationNode local = null;
+            for (List<AnnotationNode>[] all : Arrays.asList(h.visibleParameterAnnotations, h.invisibleParameterAnnotations)) {
+                if (all != null && i < all.length && all[i] != null) {
+                    for (AnnotationNode a : all[i]) {
+                        if (a.desc.equals("Lcom/llamalad7/mixinextras/sugar/Local;")) {
+                            local = a;
+                        }
+                    }
+                }
+            }
+            boolean changed = Arrays.asList(up).contains(hp[i]) && !Arrays.asList(low).contains(hp[i]);
+            if (!changed) {
+                continue;
+            }
+            if (local == null || !Boolean.TRUE.equals(MixinPoints.value(local, "argsOnly"))) {
+                return false;
+            }
+            int k = -1;
+            for (int j = 0; j < up.length; j++) {
+                if (up[j].equals(hp[i])) {
+                    if (k >= 0) {
+                        return false;
+                    }
+                    k = j;
+                }
+            }
+            if (k < 0 || map[k] < 0 || !twoWay(up[k], low[map[k]])) {
+                return false;
+            }
+            wrapped[i] = low[map[k]];
+            upperOf[i] = k;
+            any = true;
+        }
+        if (!any) {
+            return false;
+        }
+        boolean isStatic = (h.access & Opcodes.ACC_STATIC) != 0;
+        MethodNode g = new MethodNode(h.access, "ladder$wrap$" + h.name, Type.getMethodDescriptor(Type.getReturnType(h.desc), wrapped), null,
+                h.exceptions.toArray(new String[0]));
+        g.visibleAnnotations = h.visibleAnnotations;
+        g.invisibleAnnotations = h.invisibleAnnotations;
+        g.visibleParameterAnnotations = h.visibleParameterAnnotations;
+        g.invisibleParameterAnnotations = h.invisibleParameterAnnotations;
+        h.visibleAnnotations = null;
+        h.invisibleAnnotations = null;
+        h.visibleParameterAnnotations = null;
+        h.invisibleParameterAnnotations = null;
+        InsnList code = g.instructions;
+        int slot = 0;
+        if (!isStatic) {
+            code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+            slot = 1;
+        }
+        for (int i = 0; i < wrapped.length; i++) {
+            code.add(new VarInsnNode(wrapped[i].getOpcode(Opcodes.ILOAD), slot));
+            if (upperOf[i] >= 0) {
+                convertUp(code, wrapped[i], hp[i]);
+            }
+            slot += wrapped[i].getSize();
+        }
+        boolean privateHandler = (h.access & Opcodes.ACC_PRIVATE) != 0;
+        code.add(new MethodInsnNode(isStatic ? Opcodes.INVOKESTATIC : privateHandler ? Opcodes.INVOKESPECIAL : Opcodes.INVOKEVIRTUAL, out.name,
+                h.name, h.desc, false));
+        code.add(new InsnNode(Type.getReturnType(h.desc).getOpcode(Opcodes.IRETURN)));
+        g.maxLocals = slot;
+        g.maxStack = slot + 4;
+        out.methods.add(g);
+        return true;
+    }
+
+    /**
      * A @ModifyArg of a call whose parameters changed below (1.21's CombatRules.getDamageAfterAbsorb took the entity
      * first, 1.20.6's doesn't): the argument it modifies is there below too, of the same type, at another place (the
      * parameters mapped in order, the lower-only and upper-only ones skipped); its index (given, or the only argument of
@@ -7356,6 +7498,11 @@ public class Convert {
                 // Iceberg's of 21's gatherTooltipComponentsFromElements, an M row's lower method below): the A row's values
                 continue;
             }
+            if (!inject && !f.call() && distinct && plan == null && map != null && convertedArgsLocals(out, h, hp, up, low, map)) {
+                // a value injector whose @Local(argsOnly = true) takes an upper argument of a type that converts from the
+                // lower one (accessories' Holder<Enchantment> where 1.20.6's getEnchantmentLevel takes the enchantment)
+                continue;
+            }
             if (!inject && !f.call() && distinct && argsOnlyLocals(out, h, hp, up, low, plan, planOwner)) {
                 // a value injector whose @Local(argsOnly = true) takes an upper argument the lower method hasn't: the A
                 // row's value of it, made from the object
@@ -7365,7 +7512,11 @@ public class Convert {
                 // a @ModifyArg of one argument that is there below too, at another place: its index moved with it
                 continue;
             }
-            if (f.call() || !inject || !prefix || returnChanged && !numberResult || !distinct) {
+            // an @Inject whose method returns nothing below (1.21's ItemStack.hurtEnemy(target, attacker) answers whether
+            // it was used, 1.20.6's doesn't): the handler gets an upper callback of the lower CallbackInfo, its cancel the
+            // lower one's (a value set has nowhere to go)
+            boolean voidResult = returnChanged && inject && !f.call() && callback >= 0 && lowRet.getSort() == Type.VOID;
+            if (f.call() || !inject || !prefix || returnChanged && !numberResult && !voidResult || !distinct) {
                 problem("mixin handler " + where + " takes types that changed below (" + f.upperDesc() + " -> " + f.end().desc()
                         + "): no handler bridge for it");
                 continue;
@@ -7378,6 +7529,9 @@ public class Convert {
             Type[] wrapped = new Type[low.length + hp.length - up.length];
             System.arraycopy(low, 0, wrapped, 0, low.length);
             System.arraycopy(hp, up.length, wrapped, low.length, hp.length - up.length);
+            if (voidResult) {
+                wrapped[low.length + callback - up.length] = Type.getObjectType(CALLBACK_INFO);
+            }
             // the wrapper gets a name of its own (the injector's annotation picks the target, not the name); the
             // handler keeps its name and descriptor, so the mixin's own calls of it still link
             MethodNode g = new MethodNode(h.access, "ladder$wrap$" + h.name, Type.getMethodDescriptor(Type.getReturnType(h.desc), wrapped), null,
@@ -7432,6 +7586,13 @@ public class Convert {
                     code.add(new InsnNode(Opcodes.DUP));
                     code.add(new VarInsnNode(Opcodes.ASTORE, upperCallback));
                 }
+                if (voidResult && i - low.length + up.length == callback) {
+                    // the upper callback of the lower CallbackInfo (kept in a local of its own)
+                    checkAdapter(CONVERSIONS, "callbackOfVoid", "(L" + CALLBACK_INFO + ";)L" + CALLBACK_RETURNABLE + ";", where);
+                    code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "callbackOfVoid", "(L" + CALLBACK_INFO + ";)L" + CALLBACK_RETURNABLE + ";", false));
+                    code.add(new InsnNode(Opcodes.DUP));
+                    code.add(new VarInsnNode(Opcodes.ASTORE, upperCallback));
+                }
             }
             boolean privateHandler = (h.access & Opcodes.ACC_PRIVATE) != 0;
             code.add(new MethodInsnNode(isStatic ? Opcodes.INVOKESTATIC : privateHandler ? Opcodes.INVOKESPECIAL : Opcodes.INVOKEVIRTUAL, out.name,
@@ -7444,6 +7605,14 @@ public class Convert {
                 checkAdapter(CONVERSIONS, "result", "(L" + CALLBACK_RETURNABLE + ";L" + CALLBACK_RETURNABLE + ";Ljava/lang/String;)V", where);
                 code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "result",
                         "(L" + CALLBACK_RETURNABLE + ";L" + CALLBACK_RETURNABLE + ";Ljava/lang/String;)V", false));
+                slot++;
+            }
+            if (voidResult) {
+                // the handler's cancel goes to the lower callback
+                code.add(new VarInsnNode(Opcodes.ALOAD, upperCallback));
+                code.add(new VarInsnNode(Opcodes.ALOAD, slots[low.length + callback - up.length]));
+                checkAdapter(CONVERSIONS, "resultOfVoid", "(L" + CALLBACK_RETURNABLE + ";L" + CALLBACK_INFO + ";)V", where);
+                code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "resultOfVoid", "(L" + CALLBACK_RETURNABLE + ";L" + CALLBACK_INFO + ";)V", false));
                 slot++;
             }
             code.add(new InsnNode(Type.getReturnType(h.desc).getOpcode(Opcodes.IRETURN)));

@@ -27,7 +27,7 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 @Mixin(value = ClientHooks.class, priority = 500)
 abstract class ClientHooksCameraMixin {
     @ModifyArg(method = "onCameraSetup", at = @At(value = "INVOKE",
-            target = "Lnet/neoforged/neoforge/client/event/ViewportEvent$ComputeCameraAngles;<init>(Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/Camera;FFFF)V"),
+            target = "Lnet/neoforged/neoforge/client/event/ViewportEvent$ComputeCameraAngles;<init>(Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/Camera;DFFF)V"),
             index = 5)
     private static float ladder$cameraRoll(float roll, @Local(argsOnly = true) Camera camera) {
         return ((CameraRoll) camera).getRoll();

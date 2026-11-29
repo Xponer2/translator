@@ -90,7 +90,7 @@ public final class EnchantHelpers {
 
     private static volatile Boolean carriedInUse;
 
-    private static boolean carriedInUse() {
+    static boolean carriedInUse() {
         Boolean known = carriedInUse;
         if (known == null) {
             try {

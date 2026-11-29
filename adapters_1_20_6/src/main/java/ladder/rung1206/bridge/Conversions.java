@@ -189,6 +189,20 @@ public final class Conversions {
                         : value instanceof float[] rgb && upper.equals("Ljava/lang/Integer;") ? colour(rgb) : convert(value, "", upper));
     }
 
+    /** the upper callback of a handler whose method returns nothing below (1.21's ItemStack.hurtEnemy answers, 1.20.6's doesn't) */
+    public static org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> callbackOfVoid(
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo lower) {
+        return new org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<>(lower.getId(), lower.isCancellable());
+    }
+
+    /** a cancel the handler made on that upper callback (its value has nowhere to go): the lower method's cancel */
+    public static void resultOfVoid(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> upper,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo lower) {
+        if (upper.isCancelled() && lower.isCancellable()) {
+            lower.cancel();
+        }
+    }
+
     /** what the handler set on the upper callback (a cancel with a value), on the lower one as the lower number */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void result(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<?> upper,

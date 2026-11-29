@@ -142,4 +142,58 @@ public final class AddedEnchantmentHelper {
     public static int processProjectileCount(net.minecraft.server.level.ServerLevel level, ItemStack weapon, net.minecraft.world.entity.Entity shooter, int count) {
         return EnchantHelpers.processProjectileCount(level, weapon, shooter, count);
     }
+
+    /**
+     * 1.21's {@code processEquipmentDropChance(level, entity, source, chance)}: the victim's and the attacker's enchantments
+     * through 1.21's lambdas (a mod's point); 1.20.6's own looting stays in its formula (Mob.dropCustomDeathLoot), so this
+     * adds only what a mod's handler changed of a looting level (EquipmentDropMixin). The equipment is walked here (no
+     * visitor: the carried visitor type isn't on every pack).
+     */
+    public static float processEquipmentDropChance(net.minecraft.server.level.ServerLevel level, LivingEntity entity, net.minecraft.world.damagesource.DamageSource source,
+            float chance) {
+        org.apache.commons.lang3.mutable.MutableFloat value = new org.apache.commons.lang3.mutable.MutableFloat(chance);
+        net.minecraft.util.RandomSource random = entity.getRandom();
+        net.minecraft.core.HolderLookup.RegistryLookup<Enchantment> lookup = ladder.rung1206.misc.SmallAdapters.enchantmentLookup();
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack stack = entity.getItemBySlot(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            for (Object2IntMap.Entry<Holder<Enchantment>> entry : ((ItemStackAdded) (Object) stack).getAllEnchantments(lookup).entrySet()) {
+                if (((EnchantmentAdded) (Object) entry.getKey().value()).matchingSlot(slot)) {
+                    lambda$processEquipmentDropChance$24(level, entity, source, value, random, entry.getKey(), entry.getIntValue(), EquipmentDrops.inUse(stack, slot, entity));
+                }
+            }
+        }
+        if (source.getEntity() instanceof LivingEntity attacker) {
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                ItemStack stack = attacker.getItemBySlot(slot);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                for (Object2IntMap.Entry<Holder<Enchantment>> entry : ((ItemStackAdded) (Object) stack).getAllEnchantments(lookup).entrySet()) {
+                    if (((EnchantmentAdded) (Object) entry.getKey().value()).matchingSlot(slot)) {
+                        EquipmentDrops.PASSED.get()[0] = entry.getIntValue();
+                        lambda$processEquipmentDropChance$26(level, entity, source, value, random, entry.getKey(), entry.getIntValue(), EquipmentDrops.inUse(stack, slot, attacker));
+                    }
+                }
+            }
+        }
+        return value.floatValue();
+    }
+
+    /** 1.21's victim lambda of processEquipmentDropChance: 1.20.6's enchantments change no drop chance of the victim's own */
+    public static void lambda$processEquipmentDropChance$24(net.minecraft.server.level.ServerLevel level, LivingEntity entity, net.minecraft.world.damagesource.DamageSource source,
+            org.apache.commons.lang3.mutable.MutableFloat chance, net.minecraft.util.RandomSource random, Holder<Enchantment> holder, int lvl,
+            ladder.carried_1_20_6.net.minecraft.world.item.enchantment.EnchantedItemInUse item) {
+    }
+
+    /** 1.21's attacker lambda: looting's hundredth a level, for the levels a mod's handler added (1.20.6's formula has the rest) */
+    public static void lambda$processEquipmentDropChance$26(net.minecraft.server.level.ServerLevel level, LivingEntity entity, net.minecraft.world.damagesource.DamageSource source,
+            org.apache.commons.lang3.mutable.MutableFloat chance, net.minecraft.util.RandomSource random, Holder<Enchantment> holder, int lvl,
+            ladder.carried_1_20_6.net.minecraft.world.item.enchantment.EnchantedItemInUse item) {
+        if (holder.value() == net.minecraft.world.item.enchantment.Enchantments.LOOTING) {
+            chance.add(0.01F * (lvl - EquipmentDrops.PASSED.get()[0]));
+        }
+    }
 }
