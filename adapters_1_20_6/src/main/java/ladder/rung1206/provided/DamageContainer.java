@@ -65,7 +65,13 @@ public class DamageContainer {
         this.setNewDamage(this.getNewDamage() - amount);
     }
 
-    /** NeoForge 21's damage a shield blocked (1.20.6's shield blocking is its own: none here) */
+    /** the shield block event's outcome (LivingEntityDamageContainersMixin): the damage it blocked, the shield's own */
+    public void ladder$setShield(float blocked, float shield) {
+        this.blockedDamage = blocked;
+        this.shieldDamage = shield;
+    }
+
+    /** NeoForge 21's damage a shield blocked (the shield block event's: 0 when none blocked) */
     public float getBlockedDamage() {
         return this.blockedDamage;
     }
