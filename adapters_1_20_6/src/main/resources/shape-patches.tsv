@@ -32,3 +32,5 @@ inline-call	net/minecraft/world/entity/player/Player	attack	(Lnet/minecraft/worl
 inline-call	net/minecraft/world/item/enchantment/EnchantmentHelper	runIterationOnItem	(Lnet/minecraft/world/item/enchantment/EnchantmentHelper$EnchantmentVisitor;Lnet/minecraft/world/item/ItemStack;)V	ladder/rung1206/enchantment/IterationShape
 # 1.21's EnchantmentHelper.processProjectileCount (1.21's ProjectileWeaponItem.draw calls it: ProjectileDrawMixin; Quark wraps that call)
 add-static	net/minecraft/world/item/enchantment/EnchantmentHelper	processProjectileCount	(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/Entity;I)I	ladder/rung1206/enchantment/AddedEnchantmentHelper
+# 1.21's ServerPlayer constructor: the spawn by adjustSpawnLocation and moveTo(Vec3) (servercore aims at both)
+inline-call	net/minecraft/server/level/ServerPlayer	<init>	(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/server/level/ServerLevel;Lcom/mojang/authlib/GameProfile;Lnet/minecraft/server/level/ClientInformation;)V	ladder/rung1206/entity/ServerPlayerShape

@@ -22,9 +22,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** The jukebox takes and plays an item with 1.21's jukebox_playable as a music disc, and stops it after its song's length. */
+/**
+ * The jukebox takes and plays an item with 1.21's jukebox_playable as a music disc, and stops it after its song's length.
+ * 1.21's {@code onSongChanged()} is added and called when a song starts or stops (a mod's mixin hooks it; 1.20.6's start
+ * and stop make its updates themselves); the song's ticks for 1.21's song player view (JukeboxSongPlayers).
+ */
 @Mixin(JukeboxBlockEntity.class)
-abstract class JukeboxEntityMixin {
+abstract class JukeboxEntityMixin implements ladder.rung1206.jukebox.JukeboxSongPlayers.Ticks {
     @Shadow
     private long tickCount;
     @Shadow
@@ -54,5 +58,19 @@ abstract class JukeboxEntityMixin {
                 }
             });
         }
+    }
+
+    /** 1.21's song change hook (its updates are 1.20.6's start's and stop's own) */
+    public void onSongChanged() {
+    }
+
+    @Inject(method = {"startPlaying", "stopPlaying"}, at = @At("TAIL"))
+    private void ladder$songChanged(CallbackInfo ci) {
+        this.onSongChanged();
+    }
+
+    @Override
+    public long ladder$ticksSinceSongStarted() {
+        return this.tickCount - this.recordStartedTick;
     }
 }

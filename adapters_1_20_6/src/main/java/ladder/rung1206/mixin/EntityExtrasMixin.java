@@ -15,7 +15,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
-/** 1.21's {@code Entity.getRandom()} and {@code getWeaponItem()} on 1.20.6 (added to the class: a mod entity's super calls and overrides reach them; LivingEntity's own getRandom stays). */
+/** 1.21's {@code Entity.getRandom()}, {@code getWeaponItem()} and {@code moveTo(Vec3, yRot, xRot)} on 1.20.6 (added to the class: a mod entity's super calls and overrides reach them; LivingEntity's own getRandom stays). */
 @Mixin(Entity.class)
 abstract class EntityExtrasMixin {
     @Shadow
@@ -29,5 +29,10 @@ abstract class EntityExtrasMixin {
     @Nullable
     public ItemStack getWeaponItem() {
         return null;
+    }
+
+    /** 1.21's {@code moveTo(pos, yRot, xRot)} of a vector */
+    public void moveTo(net.minecraft.world.phys.Vec3 pos, float yRot, float xRot) {
+        ((Entity) (Object) this).moveTo(pos.x, pos.y, pos.z, yRot, xRot);
     }
 }

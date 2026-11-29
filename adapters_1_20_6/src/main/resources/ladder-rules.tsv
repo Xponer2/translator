@@ -932,3 +932,5 @@ F	net/minecraft/world/item/enchantment/Enchantment	DIRECT_CODEC	Lcom/mojang/seri
 F	net/minecraft/world/item/Items	MUSIC_DISC_PRECIPICE	Lnet/minecraft/world/item/Item;	ladder/rung1206/misc/TailAdapters	musicDiscPrecipice
 F	net/minecraft/world/item/Items	MUSIC_DISC_CREATOR	Lnet/minecraft/world/item/Item;	ladder/rung1206/misc/TailAdapters	musicDiscCreator
 F	net/minecraft/world/item/Items	MUSIC_DISC_CREATOR_MUSIC_BOX	Lnet/minecraft/world/item/Item;	ladder/rung1206/misc/TailAdapters	musicDiscCreatorMusicBox
+# 1.21's jukebox song player of a jukebox: a view of 1.20.6's (read for its state only)
+F	net/minecraft/world/level/block/entity/JukeboxBlockEntity	jukeboxSongPlayer	Lnet/minecraft/world/item/JukeboxSongPlayer;	ladder/rung1206/jukebox/JukeboxSongPlayers	songPlayer	isPlaying,getSong,getTicksSinceSongStarted
