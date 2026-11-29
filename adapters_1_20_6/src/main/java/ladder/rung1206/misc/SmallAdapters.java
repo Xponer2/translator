@@ -200,6 +200,25 @@ public final class SmallAdapters {
         return 0xFF000000 | Math.round(c[0] * 255.0F) << 16 | Math.round(c[1] * 255.0F) << 8 | Math.round(c[2] * 255.0F);
     }
 
+    /**
+     * the background a 1.21 creative tab's constructor leaves to its builder (a K row: 1.20.6's constructor takes it):
+     * 1.20.6's default
+     */
+    public static net.minecraft.resources.ResourceLocation defaultTabBackground(net.minecraft.world.item.CreativeModeTab.Row row, int column,
+            net.minecraft.world.item.CreativeModeTab.Type type, net.minecraft.network.chat.Component name, java.util.function.Supplier<?> icon,
+            net.minecraft.world.item.CreativeModeTab.DisplayItemsGenerator items, net.minecraft.resources.ResourceLocation scroller, boolean search,
+            int searchWidth, net.minecraft.resources.ResourceLocation tabsImage, int labelColor, int slotColor, java.util.List<?> before, java.util.List<?> after) {
+        return DEFAULT_TAB_BACKGROUND;
+    }
+
+    private static final net.minecraft.resources.ResourceLocation DEFAULT_TAB_BACKGROUND =
+            new net.minecraft.resources.ResourceLocation("textures/gui/container/creative_inventory/tab_items.png");
+
+    /** 1.21's link of a confirm screen's lambda (an A row's plan): 1.20.6's screen keeps it in clickedLink */
+    public static java.net.URI clickedLink(net.minecraft.client.gui.screens.Screen screen) {
+        return screen.clickedLink;
+    }
+
     /** a write of 1.21's {@code dye.textureDiffuseColor} (a mod's own colours): 1.20.6's float RGB of the ARGB */
     public static void setTextureDiffuseColor(DyeColor dye, int argb) {
         float[] c = dye.getTextureDiffuseColors();
