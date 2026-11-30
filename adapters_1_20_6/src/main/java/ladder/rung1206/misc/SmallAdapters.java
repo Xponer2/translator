@@ -659,12 +659,4 @@ public final class SmallAdapters {
     public static java.util.function.Consumer<net.minecraft.world.item.Item> consumerOf(Runnable onBroken) {
         return item -> onBroken.run();
     }
-
-    /**
-     * NeoForge 21.1's {@code new Compostable(chance, canVillagerCompost)} (an X row; kubejs's compost data): 20.6's
-     * compostable of the chance (20.6's villagers compost by the composter's own list: the flag has no place)
-     */
-    public static net.neoforged.neoforge.registries.datamaps.builtin.Compostable compostable(float chance, boolean canVillagerCompost) {
-        return new net.neoforged.neoforge.registries.datamaps.builtin.Compostable(chance);
-    }
 }
