@@ -34,9 +34,15 @@ public final class TimeAdapters {
         }
     };
 
+    /** 1.21's {@code Minecraft.timer} (an accessor's): the client's frame timer */
+    public static ladder.rung1206.provided.DeltaTracker.Timer timer(Minecraft minecraft) {
+        return ladder.rung1206.provided.DeltaTracker.Timer.CLIENT;
+    }
+
     /** 1.21's {@code Minecraft.getTimer()} */
     public static DeltaTracker getTimer(Minecraft minecraft) {
-        return TIMER;
+        // (1.21's is a DeltaTracker.Timer: a mod checks for one, citadel sets its ms per tick)
+        return ladder.rung1206.provided.DeltaTracker.Timer.CLIENT;
     }
 
     /** 1.21's {@code getPartialTick()} of the render events, which 1.20.6 gives as a float (the deltas: the timer's) */

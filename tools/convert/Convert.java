@@ -100,6 +100,8 @@ public class Convert {
      * other uses of the class aren't moved.
      */
     static final Map<String, String> mixinMoves = new HashMap<>();
+    /** L rows: mixin class -> why it is left out below */
+    static final Map<String, String> leftOutMixins = new LinkedHashMap<>();
 
     /** The problems a cached class or member walk found: added again for every mod that meets it. */
     static final Map<String, List<String>> cachedProblems = new HashMap<>();
@@ -268,6 +270,7 @@ public class Convert {
             // batch: every jar of the folder, one report line each; the clean ones first
             Files.createDirectories(out);
             List<String> lines = new ArrayList<>();
+            List<String> unverifiedLines = new ArrayList<>();
             int clean = 0;
             List<Path> jars;
             try (var s = Files.list(in)) {
@@ -303,9 +306,16 @@ public class Convert {
                 }
                 lines.add(String.format("%05d\t%s\t%d classes\t%d unverified\t%s", problems.size(), jar.getFileName(), classes,
                         unverified.size(), problems.isEmpty() ? "" : String.join(" | ", problems)));
+                for (String u : unverified) {
+                    unverifiedLines.add(jar.getFileName() + "\t" + u);
+                }
             }
             Collections.sort(lines);
             Files.write(report, lines);
+            // (each jar's unverified notes beside the report: what the converter couldn't check, and what it left out)
+            String reportName = report.getFileName().toString();
+            String base = reportName.endsWith(".tsv") ? reportName.substring(0, reportName.length() - 4) : reportName;
+            Files.write(report.resolveSibling(base + "-unverified.tsv"), unverifiedLines);
             Path carried = out.resolve("ladder-carried-" + versions.get(versions.size() - 1).id + ".jar");
             problems.clear();
             writeCarried(carried);
@@ -1260,6 +1270,7 @@ public class Convert {
                 List<String> targets = mixinTargetsOf(node);
                 if (!targets.isEmpty()) {
                     mixinTargets.put(node.name, targets);
+                    collectAccessorRewrites(node, targets);
                 }
             }
         }
@@ -1297,8 +1308,9 @@ public class Convert {
         // FML 4's entry points FML 2 can't take (@Mod(dist), several @Mod classes, no @Mod class): one generated each
         Map<String, byte[]> generatedEntries = new LinkedHashMap<>();
         Set<String> stripMod = new HashSet<>();
-        if (newMetadata && !"1.21".equals(System.getProperty("ladder.to", "1.20.4"))) {
-            // (a 1.21 target is FML 4 itself: its entry points stay the mod's own)
+        if (newMetadata && !"1.21".equals(System.getProperty("ladder.to", "1.20.4")) && modJar(entries)) {
+            // (a 1.21 target is FML 4 itself: its entry points stay the mod's own; a library jar's metadata names a mod FML
+            // never makes from it: sodium's service jar beside its nested mod jar)
             modEntries(new String(entries.get("META-INF/neoforge.mods.toml"), StandardCharsets.UTF_8), entries, generatedEntries, stripMod);
         }
         // the embedded jars the loader loads: the ones jarjar's metadata names (anywhere), and those in its folder
@@ -1333,6 +1345,7 @@ public class Convert {
                     // a mixin the mod's own plugin applies by the game's version (Pehkui's compat packages): one it skips
                     // below, or one it writes for the lower game itself, isn't the conversion's to bring down
                     String gate = versionGate(node.name);
+                    String leftOut = leftOutMixins.get(node.name);
                     // a mixin's own constructors never run (Mixin takes their field initialisers alone): their super call
                     // of a constructor the superclass hasn't below isn't a problem (lithium's of 1.21's GenerationChunkHolder)
                     Set<String> mixinSupers = new HashSet<>();
@@ -1348,7 +1361,7 @@ public class Convert {
                             }
                         }
                     }
-                    Set<String> before = datagen || gate != null || !mixinSupers.isEmpty() ? new HashSet<>(problems) : null;
+                    Set<String> before = datagen || gate != null || leftOut != null || !mixinSupers.isEmpty() ? new HashSet<>(problems) : null;
                     Map<String, String> landsAbove = null;
                     List<Boolean> shadowsAbove = null;
                     if (mixinTargets.containsKey(node.name)) {
@@ -1364,6 +1377,7 @@ public class Convert {
                     if (stripMod.contains(node.name) && node.visibleAnnotations != null) {
                         node.visibleAnnotations.removeIf(a -> a.desc.equals(MOD_ANNOTATION));
                     }
+                    rewriteAccessorCalls(node);
                     renameOwn(node);
                     checkReflection(node);
                     subscriberBus(node);
@@ -1378,6 +1392,9 @@ public class Convert {
                     ClassNode remapped = new ClassNode();
                     node.accept(new ClassRemapper(remapped, remapper));
                     fixInterfaceCalls(remapped);
+                    if (mixinTargets.containsKey(node.name)) {
+                        fixMixinSuper(remapped);
+                    }
                     applyLambdaFixes(remapped, lambdaFixes);
                     applyHandlerFixes(node.name, remapped);
                     for (String[] rename : renameAfterRemap.getOrDefault(node.name, List.of())) {
@@ -1408,6 +1425,11 @@ public class Convert {
                         bridgedShadows(remapped);
                         checkShadows(remapped, shadowsAbove);
                     }
+                    if (mixinTargets.containsKey(node.name)) {
+                        checkAccessors(node, remapped);
+                        instanceHandlers(remapped);
+                        vertexHandlers(remapped);
+                    }
                     ClassWriter writer = new ClassWriter(writeFlags);
                     remapped.accept(writer);
                     data = writer.toByteArray();
@@ -1425,6 +1447,16 @@ public class Convert {
                             if (!before.contains(p)) {
                                 problems.remove(p);
                                 unverified.add("version-gated mixin " + node.name + " (" + gate + "): " + p);
+                            }
+                        }
+                    }
+                    if (leftOut != null) {
+                        // (an L row's mixin: its config leaves it out below, so what it can't bring down never applies)
+                        unverified.add("mixin " + node.name + " left out below: " + leftOut);
+                        for (String p : new ArrayList<>(problems)) {
+                            if (!before.contains(p)) {
+                                problems.remove(p);
+                                unverified.add("left-out mixin " + node.name + ": " + p);
                             }
                         }
                     }
@@ -1454,6 +1486,9 @@ public class Convert {
                     String mixin = MIXIN_VERSIONS.get(bottom);
                     if (mixin != null) {
                         json = json.replaceAll("(\"minVersion\"\\s*:\\s*)\"0\\.8\\.([6-9]|[1-9][0-9])[^\"]*\"", "$1\"" + mixin + "\"");
+                    }
+                    if (!leftOutMixins.isEmpty()) {
+                        json = leaveOutMixins(json);
                     }
                     data = json.getBytes(StandardCharsets.UTF_8);
                 } else if (name.endsWith(".jar") && (nestedJars.contains(name) || name.startsWith("META-INF/jarjar/"))) {
@@ -1512,6 +1547,16 @@ public class Convert {
      * generated entry class ({@code ladder/entry/<mod>/ModEntry}) that constructs the mod's own classes through the
      * adapters' {@code ModEntries}; their {@code @Mod} annotations go.
      */
+    /** whether FML makes mods of the jar: no FMLModType in its manifest, or MOD (LIBRARY and GAMELIBRARY jars are libraries) */
+    static boolean modJar(Map<String, byte[]> entries) {
+        byte[] manifest = entries.get("META-INF/MANIFEST.MF");
+        if (manifest == null) {
+            return true;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^FMLModType:\\s*(\\S+)").matcher(new String(manifest, StandardCharsets.UTF_8));
+        return !m.find() || m.group(1).equals("MOD");
+    }
+
     static void modEntries(String toml, Map<String, byte[]> entries, Map<String, byte[]> out, Set<String> stripMod) {
         // the loader's own TOML parser (night-config), so the file reads as FML reads it
         com.electronwill.nightconfig.core.Config config;
@@ -1998,6 +2043,9 @@ public class Convert {
                     // an instance method above that is static below: a mixin handler into it becomes static, its this the
                     // provider's value (the object of the call in progress, as the adapters know it)
                     case "Z" -> staticBelow.put(c[1] + "." + c[2] + " " + c[3], c[4]);
+                    // a mod's optional mixin built on machinery only the upper game has, whose loss changes no data or
+                    // gameplay: left out of its config below (listed as unverified with the reason, never silently)
+                    case "L" -> leftOutMixins.put(c[1], c[2]);
                     default -> throw new IOException("unknown rule " + line);
                 }
             }
@@ -2042,6 +2090,67 @@ public class Convert {
                 }
             }
             loadShapePatches(Path.of(jar));
+            loadUpperShapePatches();
+        }
+    }
+
+    /** the upper rung's adapters' shape patches (their apply method and patches by class), as they run in the bottom game too */
+    static java.lang.reflect.Method upperShapeApply;
+    static final Map<String, List<Object>> upperShapePatches = new HashMap<>();
+
+    /**
+     * A rung below the top (1.21 -> 1.20.6) runs its mods with the upper rung's adapters converted down beside its own:
+     * their shape patches edit the bottom game too (rung 1's makes enchant_randomly's lambda ask
+     * ItemStack.supportsEnchantment, fabric's point). The mixin checks see the bottom classes with them (after the
+     * rung's own); a patch that finds nothing to edit leaves the class as it is, as in the game (a warning there).
+     */
+    static void loadUpperShapePatches() throws IOException {
+        String top = versions.get(0).id;
+        if (top.equals("1.21.1")) {
+            return;
+        }
+        Path dir = Path.of("adapters_" + top.replace('.', '_'), "build", "libs");
+        Path jar = null;
+        if (Files.isDirectory(dir)) {
+            try (var files = Files.list(dir)) {
+                jar = files.filter(f -> f.getFileName().toString().startsWith("ladder-adapters-" + top + "-")).findFirst().orElse(null);
+            }
+        }
+        if (jar == null) {
+            unverified.add("the " + top + " rung's adapters jar isn't built: its shape patches aren't seen by the mixin checks");
+            return;
+        }
+        String tsv;
+        String shapeClass = null;
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            ZipEntry e = zip.getEntry("shape-patches.tsv");
+            if (e == null) {
+                return;
+            }
+            try (InputStream in = zip.getInputStream(e)) {
+                tsv = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                if (entry.getName().endsWith("/shape/ShapePatches.class")) {
+                    shapeClass = entry.getName().substring(0, entry.getName().length() - ".class".length()).replace('/', '.');
+                }
+            }
+        }
+        if (shapeClass == null) {
+            return;
+        }
+        try {
+            ClassLoader loader = new java.net.URLClassLoader(new java.net.URL[] {jar.toUri().toURL()}, Convert.class.getClassLoader());
+            Class<?> type = Class.forName(shapeClass, true, loader);
+            @SuppressWarnings("unchecked")
+            List<Object> patches = (List<Object>) type.getMethod("parse", String.class).invoke(null, tsv);
+            upperShapeApply = type.getMethod("apply", ClassNode.class, List.class);
+            for (Object patch : patches) {
+                String owner = (String) patch.getClass().getMethod("owner").invoke(patch);
+                upperShapePatches.computeIfAbsent(owner, k -> new ArrayList<>()).add(patch);
+            }
+        } catch (ReflectiveOperationException | LinkageError e) {
+            unverified.add("the " + top + " rung's shape patches can't be read: " + e);
         }
     }
 
@@ -2334,7 +2443,11 @@ public class Convert {
                     if (f == null && (Stage0.platform(field.owner) || field.getOpcode() == Opcodes.GETFIELD
                             || field.getOpcode() == Opcodes.PUTFIELD
                             // (a mixin's read of its own static @Shadow: modernfix's ModelBakery.MISSING_MODEL_VARIANT)
-                            || field.getOpcode() == Opcodes.GETSTATIC && field.owner.equals(node.name) && mixinTargets.containsKey(node.name))) {
+                            || field.getOpcode() == Opcodes.GETSTATIC && field.owner.equals(node.name) && mixinTargets.containsKey(node.name)
+                            // (a static field of a game class read through a mod's subclass that hasn't one of that
+                            // name: touhou's ItemHakureiGohei.BASE_ATTACK_DAMAGE_ID, Item's)
+                            || (field.getOpcode() == Opcodes.GETSTATIC || field.getOpcode() == Opcodes.PUTSTATIC) && mod.containsKey(field.owner)
+                                    && !mod.get(field.owner).fields.contains(field.name + " " + field.desc))) {
                         // an inherited field read through a subclass (SwordItem.BASE_ATTACK_DAMAGE_UUID, Item's; a mod's
                         // armour item reading ArmorItem.material); a mixin's write of its target's field (a @Shadow:
                         // sodium's vertexPointer after it pushed vertices), a subclass's of its own inherited one
@@ -3926,6 +4039,10 @@ public class Convert {
             // an override or a lambda can't make one (overriddenReturn)
             return 14;
         }
+        if (upper.getSort() == Type.INT && lower.getSort() == Type.DOUBLE) {
+            // 1.21's int where 1.20.6 has a double (blur's menu background blurriness)
+            return 21;
+        }
         if (upper.getSort() == Type.FLOAT && lower.getSort() == Type.DOUBLE) {
             // 1.21's float where the lower member takes a double (a vertex's position)
             return 12;
@@ -3985,6 +4102,11 @@ public class Convert {
             // the lower type is the upper one's subtype (a DefaultedRegistry for a Registry): read as it is, passed cast
             return 8;
         }
+        if (u.equals(ADAPTERS + "provided/DataFixerResult") && l.equals(DATA_FIXER)) {
+            // DataFixerUpper 8's build result where DFU 7 (1.20.6) has the fixer itself (modernfix's dynamic DFU takes
+            // the result of DataFixers.createFixerUpper)
+            return 20;
+        }
         if (u.equals(ADAPTERS + "provided/MeshData") && l.equals(RENDERED_BUFFER)) {
             // 1.21's finished vertices, where the lower game passes its rendered buffer (the provided MeshData wraps it)
             return 16;
@@ -3997,6 +4119,7 @@ public class Convert {
         return -1;
     }
 
+    static final String DATA_FIXER = "com/mojang/datafixers/DataFixer";
     static final String PACKS = ADAPTERS + "pack/Packs";
     static final String PACK_LOCATION = "net/minecraft/server/packs/PackLocationInfo";
     static final Set<String> PACK_LOCATIONS = Set.of(PACK_LOCATION, CARRIED + PACK_LOCATION);
@@ -4246,6 +4369,11 @@ public class Convert {
                 code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "renderedBuffer", "(L" + ADAPTERS + "provided/MeshData;)L" + RENDERED_BUFFER + ";", false));
             }
             case 17 -> code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, ADAPTERS + "misc/SmallAdapters", "rgb", "(I)[F", false));
+            case 21 -> code.add(new InsnNode(Opcodes.I2D));
+            case 20 -> {
+                checkAdapter(CONVERSIONS, "dataFixer", "(L" + ADAPTERS + "provided/DataFixerResult;)L" + DATA_FIXER + ";", "the fixer of a DFU 8 result");
+                code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "dataFixer", "(L" + ADAPTERS + "provided/DataFixerResult;)L" + DATA_FIXER + ";", false));
+            }
             case 1, 2 -> {
                 code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "unwrap", "(L" + HOLDER + ";)Ljava/lang/Object;", false));
                 code.add(new TypeInsnNode(Opcodes.CHECKCAST, lower.getInternalName()));
@@ -5637,6 +5765,11 @@ public class Convert {
             case 14 -> code.add(new InsnNode(lower.getSize() == 2 ? Opcodes.POP2 : Opcodes.POP));
             case 15 -> code.add(new TypeInsnNode(Opcodes.CHECKCAST, upper.getInternalName()));
             case 17 -> code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, ADAPTERS + "misc/SmallAdapters", "argb", "([F)I", false));
+            case 21 -> code.add(new InsnNode(Opcodes.D2I));
+            case 20 -> {
+                checkAdapter(CONVERSIONS, "dataFixerResult", "(L" + DATA_FIXER + ";)L" + ADAPTERS + "provided/DataFixerResult;", "a DFU 8 result of a fixer");
+                code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "dataFixerResult", "(L" + DATA_FIXER + ";)L" + ADAPTERS + "provided/DataFixerResult;", false));
+            }
             case 19 -> {
                 checkAdapter(ADAPTERS + "misc/SmallAdapters", "argbOrNull", "([F)Ljava/lang/Integer;", "an Integer colour of floats");
                 code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, ADAPTERS + "misc/SmallAdapters", "argbOrNull", "([F)Ljava/lang/Integer;", false));
@@ -5969,8 +6102,25 @@ public class Convert {
     static MixinRepair mixinRepair;
 
     static ClassNode topClass(String name) {
-        return parsed(topClasses, versions.get(0), name);
+        ClassNode node = parsed(topClasses, versions.get(0), name);
+        List<Object> upper = upperShapePatches.get(name);
+        if (node != null && upper != null && upperShapedTop.add(name)) {
+            // (the top game of a lower rung runs its own rung's adapters: their shape patches are its shape too)
+            try {
+                upperShapeApply.invoke(null, node, upper);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                unverified.add("the upper rung's shape patch on " + name + " fails on the top game: " + e.getCause());
+                if (Boolean.getBoolean("ladder.trace")) {
+                    e.getCause().printStackTrace();
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        return node;
     }
+
+    static final Set<String> upperShapedTop = new HashSet<>();
 
     /** a bottom game class as the game has it once the adapters' shape patches are applied (the mixin checks' view) */
     @SuppressWarnings("unchecked")
@@ -6036,11 +6186,26 @@ public class Convert {
             }
         }
         List<Object> patches = shapePatches.get(name);
-        if (node != null && patches != null && shapedClasses.add(name)) {
+        List<Object> upper = upperShapePatches.get(name);
+        if (node != null && (patches != null || upper != null) && shapedClasses.add(name)) {
             try {
-                for (Object why : (List<Object>) shapeApply.invoke(null, node, patches)) {
-                    if (why != null) {
-                        throw new IllegalStateException("shape patch on " + name + ": " + why);
+                if (patches != null) {
+                    for (Object why : (List<Object>) shapeApply.invoke(null, node, patches)) {
+                        if (why != null) {
+                            throw new IllegalStateException("shape patch on " + name + ": " + why);
+                        }
+                    }
+                }
+                if (upper != null) {
+                    // (the upper rung's: one that finds nothing to edit here edits nothing, as in the game; one that
+                    // fails on this class is noted, the class stays as it is)
+                    try {
+                        upperShapeApply.invoke(null, node, upper);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        unverified.add("the upper rung's shape patch on " + name + " fails below: " + e.getCause());
+                        if (Boolean.getBoolean("ladder.trace")) {
+                            e.getCause().printStackTrace();
+                        }
                     }
                 }
             } catch (ReflectiveOperationException e) {
@@ -6322,6 +6487,454 @@ public class Convert {
         return upper.getSort() == Type.VOID ? lower.getSort() == Type.VOID : lower.getSort() != Type.VOID && twoWay(upper, lower);
     }
 
+    static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
+    static final String INVOKER = "Lorg/spongepowered/asm/mixin/gen/Invoker;";
+
+    /** accessor interface "name.method desc" -> {adapter owner, adapter method, adapter desc} (calls go there) */
+    static final Map<String, String[]> accessorRewrites = new HashMap<>();
+
+    static AnnotationNode annotationOf(MethodNode m, String desc) {
+        for (AnnotationNode a : MixinPoints.annotations(m)) {
+            if (a.desc.equals(desc)) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    /** an accessor's field: its annotation's value, else its name without get/set/is (Mixin's own rule) */
+    static String accessorField(MethodNode m, AnnotationNode a) {
+        Object value = MixinPoints.value(a, "value");
+        if (value instanceof String v && !v.isEmpty()) {
+            return v;
+        }
+        for (String prefix : List.of("get", "set", "is")) {
+            if (m.name.startsWith(prefix) && m.name.length() > prefix.length()) {
+                String rest = m.name.substring(prefix.length());
+                return Character.toLowerCase(rest.charAt(0)) + rest.substring(1);
+            }
+        }
+        return m.name;
+    }
+
+    /**
+     * An accessor mixin's getter or setter of a field an F row covers (its type changed below, an adapter reads it: 1.21's
+     * BlockBehaviour.Properties.offsetFunction, 1.20.6's an Optional): its calls go to the F row's getter, or to the
+     * adapter's setter of that name ("set" + the getter's, the object first), and the accessor method goes.
+     */
+    static void collectAccessorRewrites(ClassNode node, List<String> targets) {
+        if ((node.access & Opcodes.ACC_INTERFACE) == 0) {
+            return;
+        }
+        for (MethodNode m : node.methods) {
+            AnnotationNode inv = annotationOf(m, INVOKER);
+            if (inv != null) {
+                // an invoker of a method an X row covers (its calls go to the adapter): its calls go there too
+                Object value = MixinPoints.value(inv, "value");
+                String method;
+                if (value instanceof String v && !v.isEmpty()) {
+                    method = v;
+                } else {
+                    String rest = m.name.replaceFirst("^(call|invoke)", "");
+                    method = rest.isEmpty() || rest.equals(m.name) ? m.name : Character.toLowerCase(rest.charAt(0)) + rest.substring(1);
+                }
+                boolean isStatic = (m.access & Opcodes.ACC_STATIC) != 0;
+                for (String t : targets) {
+                    String[] x = redirects.get(t + "." + method + " " + m.desc);
+                    if (x != null) {
+                        String desc = isStatic ? m.desc : "(L" + t + ";" + m.desc.substring(1);
+                        accessorRewrites.put(node.name + "." + m.name + " " + m.desc, new String[] {x[0], x[1], desc, t, isStatic ? "static" : "invoker"});
+                    }
+                }
+                continue;
+            }
+            AnnotationNode a = annotationOf(m, ACCESSOR);
+            if (a == null || (m.access & Opcodes.ACC_STATIC) != 0) {
+                continue;
+            }
+            String field = accessorField(m, a);
+            Type[] args = Type.getArgumentTypes(m.desc);
+            boolean getter = args.length == 0;
+            String fieldDesc = getter ? Type.getReturnType(m.desc).getDescriptor() : args.length == 1 ? args[0].getDescriptor() : null;
+            if (fieldDesc == null) {
+                continue;
+            }
+            for (String t : targets) {
+                String[] f = fieldRedirects.get(t + "." + field + " " + fieldDesc);
+                if (f == null) {
+                    continue;
+                }
+                String name = getter ? f[1] : "set" + Character.toUpperCase(f[1].charAt(0)) + f[1].substring(1);
+                String desc = getter ? "(L" + t + ";)" + fieldDesc : "(L" + t + ";" + fieldDesc + ")V";
+                accessorRewrites.put(node.name + "." + m.name + " " + m.desc, new String[] {f[0], name, desc, t});
+            }
+        }
+    }
+
+    /** the calls of the rewritten accessors: the object cast to the field's class, the adapter's static method called */
+    static void rewriteAccessorCalls(ClassNode node) {
+        if (accessorRewrites.isEmpty()) {
+            return;
+        }
+        for (MethodNode m : node.methods) {
+            for (AbstractInsnNode insn : m.instructions.toArray()) {
+                if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKEINTERFACE && call.getOpcode() != Opcodes.INVOKESTATIC) {
+                    continue;
+                }
+                String[] r = accessorRewrites.get(call.owner + "." + call.name + " " + call.desc);
+                if (r == null || (call.getOpcode() == Opcodes.INVOKESTATIC) != (r.length > 4 && r[4].equals("static"))) {
+                    continue;
+                }
+                if (r.length > 4) {
+                    // an invoker's call: the object (cast to the target class, its arguments put aside) first, then the
+                    // adapter's static method
+                    checkAdapter(r[0], r[1], remapper.mapMethodDesc(r[2]), "an invoker of " + call.owner + "." + call.name);
+                    if (r[4].equals("invoker")) {
+                        Type[] args = Type.getArgumentTypes(call.desc);
+                        InsnList cast = new InsnList();
+                        int[] slots = new int[args.length];
+                        int next = m.maxLocals;
+                        for (int k = 0; k < args.length; k++) {
+                            slots[k] = next;
+                            next += args[k].getSize();
+                        }
+                        for (int k = args.length - 1; k >= 0; k--) {
+                            cast.add(new VarInsnNode(args[k].getOpcode(Opcodes.ISTORE), slots[k]));
+                        }
+                        cast.add(new TypeInsnNode(Opcodes.CHECKCAST, r[3]));
+                        for (int k = 0; k < args.length; k++) {
+                            cast.add(new VarInsnNode(args[k].getOpcode(Opcodes.ILOAD), slots[k]));
+                        }
+                        m.maxLocals = next;
+                        m.maxStack += 1;
+                        m.instructions.insertBefore(call, cast);
+                    }
+                    m.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC, r[0], r[1], r[2], false));
+                    continue;
+                }
+                Type[] args = Type.getArgumentTypes(call.desc);
+                if (args.length == 1 && args[0].getSize() == 2) {
+                    problem("an accessor setter of a long or double field an F row covers: no rewrite (" + node.name + "." + m.name + ")");
+                    continue;
+                }
+                InsnList cast = new InsnList();
+                if (args.length == 1) {
+                    cast.add(new InsnNode(Opcodes.SWAP));
+                }
+                cast.add(new TypeInsnNode(Opcodes.CHECKCAST, r[3]));
+                if (args.length == 1) {
+                    cast.add(new InsnNode(Opcodes.SWAP));
+                }
+                m.instructions.insertBefore(call, cast);
+                checkAdapter(r[0], r[1], remapper.mapMethodDesc(r[2]), "an accessor of " + call.owner + "." + call.name);
+                m.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC, r[0], r[1], r[2], false));
+            }
+        }
+        node.methods.removeIf(x -> accessorRewrites.containsKey(node.name + "." + x.name + " " + x.desc));
+    }
+
+    /**
+     * A mixin's accessors and invokers must find their member below (the converted names and types; a field an F row
+     * covers is rewritten, rewriteAccessorCalls): Mixin fails the mod when one doesn't.
+     */
+    static void checkAccessors(ClassNode upper, ClassNode mixin) {
+        List<String> targets = mixinTargetsOf(mixin);
+        List<String> upperTargets = mixinTargets.getOrDefault(upper.name, List.of());
+        for (MethodNode um : upper.methods) {
+            AnnotationNode acc = annotationOf(um, ACCESSOR), inv = annotationOf(um, INVOKER);
+            if (acc == null && inv == null) {
+                continue;
+            }
+            MethodNode m = mixin.methods.stream().filter(x -> x.name.equals(um.name)).findFirst().orElse(null);
+            if (m == null) {
+                // (rewritten: rewriteAccessorCalls)
+                continue;
+            }
+            boolean field = acc != null;
+            String name;
+            String upDesc, lowDesc;
+            if (field) {
+                name = accessorField(um, acc);
+                Type[] ua = Type.getArgumentTypes(um.desc), la = Type.getArgumentTypes(m.desc);
+                upDesc = ua.length == 0 ? Type.getReturnType(um.desc).getDescriptor() : ua.length == 1 ? ua[0].getDescriptor() : null;
+                lowDesc = la.length == 0 ? Type.getReturnType(m.desc).getDescriptor() : la.length == 1 ? la[0].getDescriptor() : null;
+            } else {
+                Object value = MixinPoints.value(inv, "value");
+                if (value instanceof String v && !v.isEmpty()) {
+                    name = v;
+                } else {
+                    String rest = um.name.replaceFirst("^(call|invoke)", "");
+                    name = rest.isEmpty() || rest.equals(um.name) ? um.name : Character.toLowerCase(rest.charAt(0)) + rest.substring(1);
+                }
+                upDesc = um.desc;
+                lowDesc = m.desc;
+            }
+            if (upDesc == null || name.equals("<init>")) {
+                continue;
+            }
+            final String n = name, ud = upDesc;
+            // (one the upper game's targets haven't either is another version's or loader's: inert there too)
+            boolean above = upperTargets.stream().anyMatch(t -> hasMember(Convert::topClass, t, !field, n, ud)
+                    || field && hasMember(Convert::topClass, t, false, n.toUpperCase(java.util.Locale.ROOT), ud));
+            if (!above) {
+                continue;
+            }
+            for (String t : targets) {
+                if (bottomClass(t) == null) {
+                    continue;
+                }
+                boolean found = hasMember(Convert::bottomClass, t, !field, name, lowDesc)
+                        || field && hasMember(Convert::bottomClass, t, false, name.toUpperCase(java.util.Locale.ROOT), lowDesc);
+                if (!found) {
+                    report("mixin " + (field ? "accessor's field" : "invoker's method") + " missing below: " + name + (field ? " " : "") + lowDesc + " in " + t
+                            + " (" + mixin.name + "." + m.name + ")");
+                }
+            }
+        }
+    }
+
+    /**
+     * A mixin whose superclass is its target below (1.21's ChunkHolder extends GenerationChunkHolder, which is
+     * 1.20.6's ChunkHolder itself, an R row: fabric's ChunkHolderMixin extends it): Mixin wants a superclass of the
+     * target's, so it gets the target's own; its constructor's super call goes to that one (the arguments dropped: Mixin
+     * keeps only what the constructor sets after it), and its other super calls are calls on the object (the members
+     * are the target's own below). A super call of a method the mixin also has can't be kept: a problem.
+     */
+    static void fixMixinSuper(ClassNode mixin) {
+        List<String> targets = mixinTargetsOf(mixin);
+        if (targets.size() != 1 || mixin.superName == null || !mixin.superName.equals(targets.get(0))) {
+            return;
+        }
+        ClassNode target = bottomClass(targets.get(0));
+        if (target == null || target.superName == null) {
+            return;
+        }
+        String old = mixin.superName, newSuper = target.superName;
+        mixin.superName = newSuper;
+        for (MethodNode m : mixin.methods) {
+            for (AbstractInsnNode insn : m.instructions.toArray()) {
+                if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESPECIAL || !call.owner.equals(old)) {
+                    continue;
+                }
+                if (call.name.equals("<init>")) {
+                    InsnList drop = new InsnList();
+                    Type[] args = Type.getArgumentTypes(call.desc);
+                    for (int k = args.length - 1; k >= 0; k--) {
+                        drop.add(new InsnNode(args[k].getSize() == 2 ? Opcodes.POP2 : Opcodes.POP));
+                    }
+                    m.instructions.insertBefore(call, drop);
+                    call.owner = newSuper;
+                    call.desc = "()V";
+                    ClassNode sup = bottomClass(newSuper);
+                    if (sup != null && sup.methods.stream().noneMatch(x -> x.name.equals("<init>") && x.desc.equals("()V"))) {
+                        problem("mixin " + mixin.name + " extends its own target below; the target's superclass " + newSuper + " has no constructor of no arguments");
+                    }
+                } else if (mixin.methods.stream().anyMatch(x -> x.name.equals(call.name) && x.desc.equals(call.desc))) {
+                    problem("mixin " + mixin.name + " extends its own target below and calls its super " + call.name + call.desc + ", which it also has");
+                } else {
+                    call.setOpcode(Opcodes.INVOKEVIRTUAL);
+                }
+            }
+        }
+    }
+
+    /** 0 private, 1 package, 2 protected, 3 public */
+    static int accessRank(int access) {
+        return (access & Opcodes.ACC_PUBLIC) != 0 ? 3 : (access & Opcodes.ACC_PROTECTED) != 0 ? 2 : (access & Opcodes.ACC_PRIVATE) != 0 ? 0 : 1;
+    }
+
+    /** a mixin config without its L rows' mixins (in its mixins, client and server lists) */
+    static String leaveOutMixins(String json) {
+        JsonObject config;
+        try {
+            config = JsonParser.parseString(json).getAsJsonObject();
+        } catch (RuntimeException e) {
+            return json;
+        }
+        String pkg = config.has("package") ? config.get("package").getAsString() : "";
+        boolean changed = false;
+        for (String list : List.of("mixins", "client", "server")) {
+            if (!config.has(list) || !config.get(list).isJsonArray()) {
+                continue;
+            }
+            JsonArray kept = new JsonArray();
+            for (JsonElement e : config.getAsJsonArray(list)) {
+                String cls = (pkg.isEmpty() ? "" : pkg + ".") + e.getAsString();
+                if (leftOutMixins.containsKey(cls.replace('.', '/'))) {
+                    changed = true;
+                } else {
+                    kept.add(e);
+                }
+            }
+            config.add(list, kept);
+        }
+        return changed ? new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(config) : json;
+    }
+
+    /** Mixin's injectors whose handler must be static exactly when the target is, in Mixin 0.8.5 (0.8.6 lets a static one into an instance method) */
+    static final Set<String> EXACT_STATIC_INJECTORS = Set.of("Lorg/spongepowered/asm/mixin/injection/Inject;",
+            "Lorg/spongepowered/asm/mixin/injection/Redirect;", "Lorg/spongepowered/asm/mixin/injection/ModifyArg;",
+            "Lorg/spongepowered/asm/mixin/injection/ModifyArgs;", "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;");
+
+    /**
+     * A static handler of an @Inject, @Redirect, @ModifyArg(s) or @ModifyVariable into instance methods (drippy's
+     * redirect in fancymenu's layout editor): Mixin 0.8.6+ (1.21's) takes it, 0.8.5 (1.20.6's and below) wants the
+     * handler as static as its target, so it becomes an instance method (its locals one slot up, past the object). Only
+     * when every target method it names is known (the game's, or a class of the pack) and an instance one; a handler
+     * the mixin calls or references itself stays as it is (noted).
+     */
+    static void instanceHandlers(ClassNode mixin) {
+        String bottom = versions.get(versions.size() - 1).id;
+        if (!bottom.startsWith("1.20") && !bottom.startsWith("1.19") && !bottom.startsWith("1.18")) {
+            return;
+        }
+        List<String> targets = mixinTargetsOf(mixin);
+        for (MethodNode m : mixin.methods) {
+            if ((m.access & Opcodes.ACC_STATIC) == 0 || m.name.startsWith("<")) {
+                continue;
+            }
+            AnnotationNode inj = null;
+            for (AnnotationNode a : MixinPoints.annotations(m)) {
+                if (EXACT_STATIC_INJECTORS.contains(a.desc)) {
+                    inj = a;
+                }
+            }
+            if (inj == null) {
+                continue;
+            }
+            List<String> selectors = MixinPoints.strings(MixinPoints.value(inj, "method"));
+            if (selectors.isEmpty() || !allInstanceTargets(targets, selectors)) {
+                continue;
+            }
+            boolean referenced = false;
+            for (MethodNode other : mixin.methods) {
+                for (AbstractInsnNode insn : other.instructions) {
+                    if (insn instanceof MethodInsnNode call && call.owner.equals(mixin.name) && call.name.equals(m.name) && call.desc.equals(m.desc)) {
+                        referenced = true;
+                    } else if (insn instanceof InvokeDynamicInsnNode indy) {
+                        for (Object arg : indy.bsmArgs) {
+                            if (arg instanceof Handle h && h.getOwner().equals(mixin.name) && h.getName().equals(m.name) && h.getDesc().equals(m.desc)) {
+                                referenced = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if (referenced) {
+                unverified.add("mixin " + mixin.name + "." + m.name + ": a static handler into instance methods, which Mixin 0.8.5 refuses; the mixin calls it itself, so it stays static");
+                continue;
+            }
+            m.access &= ~Opcodes.ACC_STATIC;
+            for (AbstractInsnNode insn : m.instructions) {
+                if (insn instanceof VarInsnNode v) {
+                    v.var++;
+                } else if (insn instanceof IincInsnNode i) {
+                    i.var++;
+                } else if (insn instanceof FrameNode f && (f.type == Opcodes.F_NEW || f.type == Opcodes.F_FULL)) {
+                    List<Object> locals = new ArrayList<>();
+                    locals.add(mixin.name);
+                    if (f.local != null) {
+                        locals.addAll(f.local);
+                    }
+                    f.local = locals;
+                }
+            }
+            if (m.localVariables != null) {
+                for (LocalVariableNode v : m.localVariables) {
+                    v.index++;
+                }
+            }
+            m.maxLocals++;
+        }
+    }
+
+    static final String VERTEX_CONSUMER = "com/mojang/blaze3d/vertex/VertexConsumer";
+
+    /**
+     * A wrap of a vertex call that returns a vertex consumer (@WrapOperation, @Redirect, @ModifyExpressionValue), when
+     * the upper game has no VertexConsumer.endVertex and the bottom one has (1.21 ends a vertex by the next one, 1.20.6
+     * on the value its chain gives): the handler's null (drippy skips NeoForge's whole loading overlay drawing) becomes a
+     * consumer that takes nothing (NoVertex.orNone), so the lower chain's endVertex has something to end.
+     */
+    static void vertexHandlers(ClassNode mixin) {
+        ClassNode up = topClass(VERTEX_CONSUMER), low = bottomClass(VERTEX_CONSUMER);
+        if (up == null || low == null || up.methods.stream().anyMatch(m -> m.name.equals("endVertex"))
+                || low.methods.stream().noneMatch(m -> m.name.equals("endVertex"))) {
+            return;
+        }
+        String desc = "(L" + VERTEX_CONSUMER + ";)L" + VERTEX_CONSUMER + ";";
+        for (MethodNode m : mixin.methods) {
+            if (!Type.getReturnType(m.desc).getDescriptor().equals("L" + VERTEX_CONSUMER + ";")) {
+                continue;
+            }
+            boolean wrap = false;
+            for (AnnotationNode a : MixinPoints.annotations(m)) {
+                wrap |= a.desc.equals(WRAP_OPERATION) || a.desc.equals("Lorg/spongepowered/asm/mixin/injection/Redirect;")
+                        || a.desc.equals("Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;");
+            }
+            if (!wrap) {
+                continue;
+            }
+            // (a client class of the adapters: the common Conversions mustn't name VertexConsumer, the server can't load it)
+            String noVertex = ADAPTERS + "render/NoVertex";
+            checkAdapter(noVertex, "orNone", desc, "a wrap of a vertex call in " + mixin.name + "." + m.name);
+            for (AbstractInsnNode insn : m.instructions.toArray()) {
+                if (insn.getOpcode() == Opcodes.ARETURN) {
+                    m.instructions.insertBefore(insn, new MethodInsnNode(Opcodes.INVOKESTATIC, noVertex, "orNone", desc, false));
+                }
+            }
+        }
+    }
+
+    /** every method the selectors name in the targets is an instance one (and one is named), as far as the converter knows */
+    static boolean allInstanceTargets(List<String> targets, List<String> selectors) {
+        boolean any = false;
+        for (String sel : selectors) {
+            if (sel.contains("*") || sel.startsWith("^") || sel.contains("<")) {
+                return false;
+            }
+            String owner = null, rest = sel;
+            if (rest.startsWith("L") && rest.contains(";")) {
+                owner = rest.substring(1, rest.indexOf(';'));
+                rest = rest.substring(rest.indexOf(';') + 1);
+            }
+            String name = rest.contains("(") ? rest.substring(0, rest.indexOf('(')) : rest;
+            String desc = rest.contains("(") ? rest.substring(rest.indexOf('(')) : null;
+            for (String t : owner != null ? List.of(owner) : targets) {
+                ClassNode game = Stage0.platform(t) ? bottomClass(t) : null;
+                if (game != null) {
+                    for (MethodNode tm : game.methods) {
+                        if (tm.name.equals(name) && (desc == null || tm.desc.equals(desc))) {
+                            if ((tm.access & Opcodes.ACC_STATIC) != 0) {
+                                return false;
+                            }
+                            any = true;
+                        }
+                    }
+                    continue;
+                }
+                PackClass pc = pack.get(t);
+                if (pc == null) {
+                    return false;
+                }
+                // (the pack keeps a class's instance methods only: a name it hasn't is a static method's, or none)
+                boolean found = false;
+                for (Set<String> set : List.of(pc.methods(), pc.privates())) {
+                    for (String nd : set) {
+                        if (nd.startsWith(name + " ") && (desc == null || nd.equals(name + " " + desc))) {
+                            found = true;
+                        }
+                    }
+                }
+                if (!found) {
+                    return false;
+                }
+                any = true;
+            }
+        }
+        return any;
+    }
+
     static void checkShadows(ClassNode mixin, List<Boolean> above) {
         List<String> targets = mixinTargetsOf(mixin);
         List<Shadowed> shadows = shadows(mixin);
@@ -6337,6 +6950,17 @@ public class Convert {
             for (String t : targets) {
                 if (bottomClass(t) != null && !hasMember(Convert::bottomClass, t, s.method(), s.name(), s.desc())) {
                     report("mixin shadow missing below: " + s.name() + (s.method() ? "" : " ") + s.desc() + " in " + t + " (" + mixin.name + "." + s.member() + ")");
+                }
+                if (s.method()) {
+                    // a method an adapters' mixin gives the class, shadowed with more access than it has (the mod's access
+                    // widener opens the 1.21 one): Mixin can't widen a method another mixin added (iris, fabric's model
+                    // loading; "Meta method ... not located")
+                    MethodNode shadowNode = mixin.methods.stream().filter(x -> x.name.equals(s.member()) && x.desc.equals(s.desc())).findFirst().orElse(null);
+                    MethodNode added = adapterAdded.getOrDefault(t, List.of()).stream().filter(x -> x.name.equals(s.name()) && x.desc.equals(s.desc())).findFirst().orElse(null);
+                    if (shadowNode != null && added != null && accessRank(shadowNode.access) > accessRank(added.access)) {
+                        report("mixin shadow of " + t + "." + s.name() + s.desc() + ", which the adapters add with less access than the shadow ("
+                                + mixin.name + "." + s.member() + ")");
+                    }
                 }
             }
         }
@@ -7628,8 +8252,12 @@ public class Convert {
                 problem("an A row's plan for " + f.end().key() + " has " + plan.length + " arguments, not " + up.length);
                 continue;
             }
+            // (a @ModifyReturnValue of a method whose result changed sees that result: modernfix's of 1.21's
+            // DataFixers.createFixerUpper, DFU 8's build result where 1.20.6 gives the fixer)
+            boolean modifiesResult = !f.call() && returnChanged && f.annotation().equals(MODIFY_RETURN) && hp.length > 0
+                    && hp[0].equals(Type.getReturnType(f.upperDesc()));
             if (!holdsChanged && !(f.call() && returnChanged && Type.getReturnType(h.desc).equals(Type.getReturnType(f.upperDesc())))
-                    && !(!f.call() && returnChanged && returns)) {
+                    && !(!f.call() && returnChanged && returns) && !modifiesResult) {
                 // the handler doesn't see the changed types: the moved selector is all it needs
                 continue;
             }
@@ -7642,7 +8270,11 @@ public class Convert {
             boolean callShape = callPlan != null && callPlan.length == up.length && !returnChanged && distinct && hp.length >= callBase + up.length
                     && (f.annotation().equals("Lcom/llamalad7/mixinextras/injector/v2/WrapWithCondition;")
                             || f.annotation().equals("Lcom/llamalad7/mixinextras/injector/WrapWithCondition;")
-                            || f.annotation().equals("Lorg/spongepowered/asm/mixin/injection/Redirect;"))
+                            || f.annotation().equals("Lorg/spongepowered/asm/mixin/injection/Redirect;")
+                            // (a @WrapOperation's operation takes the upper values: converted down one by one, so the
+                            // call's arguments pair up)
+                            || f.annotation().equals(WRAP_OPERATION) && up.length == low.length && hp.length > callBase + up.length
+                                    && hp[callBase + up.length].getSort() == Type.OBJECT && hp[callBase + up.length].getInternalName().equals(OPERATION))
                     && Arrays.equals(Arrays.copyOfRange(hp, callBase, callBase + up.length), up);
             if (callShape) {
                 Type[] tailUp = methodFix == null ? null : Type.getArgumentTypes(methodFix.upperDesc());
@@ -7828,7 +8460,8 @@ public class Convert {
     /** whether a value converts both ways between an upper and a lower type (a handler's argument up, its result down) */
     static boolean twoWay(Type upper, Type lower) {
         int c = conversion(upper, lower);
-        return c == 0 || c == 1 || c == 2 || c == 6 || c == 8 || c == 9 || c == 12 || c == 15 || c == 16 || c == 17 || c == 18 || c == 19;
+        return c == 0 || c == 1 || c == 2 || c == 6 || c == 8 || c == 9 || c == 12 || c == 15 || c == 16 || c == 17 || c == 18 || c == 19
+                || c == 20 || c == 21;
     }
 
     /** whether the lower member is static (a call's receiver isn't among a call injector's values then) */
@@ -8183,6 +8816,18 @@ public class Convert {
         if (tailUp == null) {
             for (int i = base + low.length; i < wrapped.length; i++) {
                 code.add(new VarInsnNode(wrapped[i].getOpcode(Opcodes.ILOAD), slots[i]));
+                if (i == base + low.length && wrapped[i].getSort() == Type.OBJECT && wrapped[i].getInternalName().equals(OPERATION)
+                        && up.length == low.length) {
+                    // a @WrapOperation's operation: the handler calls it with the upper values (the receiver first)
+                    StringBuilder spec = new StringBuilder(base == 1 ? "," : "");
+                    for (int k = 0; k < up.length; k++) {
+                        spec.append(up[k].equals(low[k]) ? "" : up[k].getDescriptor() + ">" + low[k].getDescriptor()).append(',');
+                    }
+                    spec.append('|');
+                    code.add(new LdcInsnNode(spec.toString()));
+                    checkAdapter(CONVERSIONS, "operation", "(L" + OPERATION + ";Ljava/lang/String;)L" + OPERATION + ";", "a wrapped operation of " + h.name);
+                    code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CONVERSIONS, "operation", "(L" + OPERATION + ";Ljava/lang/String;)L" + OPERATION + ";", false));
+                }
             }
         } else {
             int[] tailSlots = Arrays.copyOfRange(slots, base + low.length, wrapped.length);

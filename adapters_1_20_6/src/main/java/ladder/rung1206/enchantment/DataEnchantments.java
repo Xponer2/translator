@@ -94,9 +94,13 @@ public final class DataEnchantments {
                         EFFECTS.put(made, effects);
                     }
                     Enchantment enchantment = modified(id, made);
-                    if (enchantment != made && effects != null) {
-                        // (its file's effects stay its own; what a listener added comes on top: EnchantEffects)
-                        EFFECTS.put(enchantment, effects);
+                    if (enchantment != made) {
+                        // (a listener rebuilt it: the file's one is never registered, its holder goes)
+                        forget(made);
+                        if (effects != null) {
+                            // (its file's effects stay its own; what a listener added comes on top: EnchantEffects)
+                            EFFECTS.put(enchantment, effects);
+                        }
                     }
                     event.register(Registries.ENCHANTMENT, id, () -> enchantment);
                 } catch (RuntimeException e) {
@@ -124,6 +128,17 @@ public final class DataEnchantments {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             LOGGER.warn("fabric's enchantment listeners couldn't change {}: {}", id, e.toString());
             return enchantment;
+        }
+    }
+
+    /**
+     * an enchantment made and not registered (1.20.6's enchantment takes a holder of the registry as it is made, and the
+     * registry won't freeze with one left): its holder leaves the registry's list
+     */
+    private static void forget(Enchantment unused) {
+        if (BuiltInRegistries.ENCHANTMENT instanceof net.minecraft.core.MappedRegistry<Enchantment> registry
+                && registry.unregisteredIntrusiveHolders != null) {
+            registry.unregisteredIntrusiveHolders.remove(unused);
         }
     }
 

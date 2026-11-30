@@ -371,6 +371,15 @@ public final class Conversions {
     }
 
     /** a value of one type as another (the pairs a mixin handler's values convert between) */
+    /** DFU 8's build result of 1.20.6's fixer (a handler of 1.21's DataFixers.createFixerUpper result), and its fixer back */
+    public static ladder.rung1206.provided.DataFixerResult dataFixerResult(com.mojang.datafixers.DataFixer fixer) {
+        return fixer == null ? null : ladder.rung1206.provided.DataFixerResult.of(fixer);
+    }
+
+    public static com.mojang.datafixers.DataFixer dataFixer(ladder.rung1206.provided.DataFixerResult result) {
+        return result == null ? null : result.fixer();
+    }
+
     public static Object convert(Object value, String from, String to) {
         if (value == null || from.equals(to)) {
             return value;
@@ -402,6 +411,19 @@ public final class Conversions {
         }
         if (!(value instanceof Holder<?>) && (to.equals("Lnet/minecraft/core/Holder;") || to.equals("Lnet/minecraft/core/Holder$Reference;"))) {
             return to.endsWith("Reference;") ? reference(value) : holder(value);
+        }
+        if (value instanceof net.minecraft.world.level.Level level && to.equals("Lnet/minecraft/util/RandomSource;")) {
+            // (1.21 wears items with the level's random, 1.20.6 with the one it is given)
+            return level.getRandom();
+        }
+        if (value instanceof java.util.function.Consumer<?> consumer && to.equals("Ljava/lang/Runnable;")) {
+            // (a break callback: the runnable it was made of, else the consumer told of no particular item)
+            if (consumer instanceof ladder.rung1206.misc.ItemArgs.BreakCallback callback) {
+                return callback.broken();
+            }
+            @SuppressWarnings("unchecked")
+            java.util.function.Consumer<Object> any = (java.util.function.Consumer<Object>) consumer;
+            return (Runnable) () -> any.accept(null);
         }
         if (value instanceof net.minecraft.resources.ResourceKey<?> key && !to.equals("Lnet/minecraft/resources/ResourceKey;")) {
             return valueOfKey(key);

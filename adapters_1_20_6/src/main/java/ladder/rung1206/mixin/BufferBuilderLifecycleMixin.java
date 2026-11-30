@@ -175,7 +175,7 @@ abstract class BufferBuilderLifecycleMixin extends DefaultedVertexConsumer imple
     }
 
     /** 1.21's beginElement(element): the element's address in the open vertex, -1 when it is written already or not there */
-    private long beginElement(VertexFormatElement element) {
+    protected long beginElement(VertexFormatElement element) {
         for (int i = 0; i < this.ladder$elements.length; i++) {
             if (this.ladder$elements[i] == element) {
                 return this.ladder$element(i);

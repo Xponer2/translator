@@ -25,6 +25,13 @@ public final class DataFixerResult {
         this.builder = builder;
     }
 
+    /** the result of a fixer built already (1.20.6's DataFixers.createFixerUpper gives the fixer: a mixin's handler of 1.21's result) */
+    public static DataFixerResult of(DataFixer fixer) {
+        DataFixerResult result = new DataFixerResult(null);
+        result.fixer = fixer;
+        return result;
+    }
+
     /** DFU 8's {@code builder.build()} */
     public static DataFixerResult build(DataFixerBuilder builder) {
         return new DataFixerResult(builder);

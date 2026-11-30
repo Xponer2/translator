@@ -62,6 +62,14 @@ public final class MeshData implements AutoCloseable {
         return this.handles[i].value();
     }
 
+    /** a handle of field i given by a mod (its write of 1.21's field) */
+    public synchronized void setHandle(int i, Handle handle) {
+        if (this.handles == null) {
+            this.handles = new Handle[2];
+        }
+        this.handles[i] = handle;
+    }
+
     @Override
     public void close() {
         boolean kept = false;

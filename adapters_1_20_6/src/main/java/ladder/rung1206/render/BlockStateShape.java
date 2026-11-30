@@ -26,7 +26,10 @@ public final class BlockStateShape {
     public static void ladder$loadBlocks(ModelBakery bakery, Map<ResourceLocation, List<ModelBakery.LoadedJson>> blockStates, ProfilerFiller profiler,
             BlockColors colors) {
         if (BlockStateLoaders.carried()) {
-            BlockStateLoaders.Carried.create(bakery, blockStates, profiler, colors).loadAllBlockStates();
+            // (the loader a local, as 1.21's constructor has it: fabric's model loading takes it at the call)
+            ladder.carried_1_20_6.net.minecraft.client.resources.model.BlockStateModelLoader loader = BlockStateLoaders.Carried.create(bakery,
+                    blockStates, profiler, colors);
+            loader.loadAllBlockStates();
         } else {
             BlockStateLoaders.vanillaBlocks(bakery);
         }

@@ -81,7 +81,8 @@ public final class ShapePatches {
             }
             String[] c = line.split("\t");
             if (c.length != 5 || !c[0].equals("add-static") && !c[0].equals("delegate-static") && !c[0].equals("inline-call")
-                    && !c[0].equals("replace-call") && !c[0].equals("add-field") && !c[0].equals("read-field")) {
+                    && !c[0].equals("replace-call") && !c[0].equals("add-field") && !c[0].equals("read-field")
+                    && !c[0].equals("replace-body")) {
                 throw new IllegalArgumentException("bad shape patch: " + line);
             }
             patches.add(new Patch(c[0], c[1], c[2], c[3], c[4]));
@@ -96,7 +97,8 @@ public final class ShapePatches {
             if (p.owner.equals(node.name)) {
                 report.add(p.kind.equals("delegate-static") ? delegateStatic(node, p) : p.kind.equals("inline-call") ? inlineCalls(node, p)
                         : p.kind.equals("replace-call") ? replaceCall(node, p) : p.kind.equals("add-field") ? addField(node, p)
-                        : p.kind.equals("read-field") ? readField(node, p) : addStatic(node, p));
+                        : p.kind.equals("read-field") ? readField(node, p) : p.kind.equals("replace-body") ? replaceBody(node, p)
+                        : addStatic(node, p));
             }
         }
         return report;
@@ -157,7 +159,9 @@ public final class ShapePatches {
         if (node.fields.stream().anyMatch(f -> f.name.equals(p.name))) {
             return p.owner + " has a field " + p.name + " already";
         }
-        node.fields.add(new org.objectweb.asm.tree.FieldNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, p.name, p.desc, null, null));
+        // ("instance": a field of each object, a mod's accessor's; else a static one)
+        int access = p.source.equals("instance") ? Opcodes.ACC_PUBLIC : Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
+        node.fields.add(new org.objectweb.asm.tree.FieldNode(access, p.name, p.desc, null, null));
         return null;
     }
 
@@ -309,6 +313,57 @@ public final class ShapePatches {
         return calls;
     }
 
+    /** the template of a replace-body patch: the static method of the name taking the object first (an instance method's) */
+    private static MethodNode bodyTemplate(ClassNode owner, Patch p, MethodNode m) {
+        String desc = (m.access & Opcodes.ACC_STATIC) != 0 ? m.desc : "(L" + owner.name + ";" + m.desc.substring(1);
+        Patch t = new Patch(p.kind, p.owner, p.name, desc, p.source);
+        return template(t);
+    }
+
+    /**
+     * A method whose code becomes the template's (a static method of the name, the object its first parameter: the
+     * slots line up), with its locals' table: a mod's injector finds 1.21's locals in it (their types and order), as
+     * in 1.21's method.
+     */
+    private static String replaceBody(ClassNode node, Patch p) {
+        MethodNode m = node.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc)).findFirst().orElse(null);
+        if (m == null) {
+            return p.owner + " has no " + p.name + p.desc;
+        }
+        MethodNode body = bodyTemplate(node, p, m);
+        if (body == null) {
+            return "no template " + p.name + " of " + p.source;
+        }
+        java.util.Map<org.objectweb.asm.tree.LabelNode, org.objectweb.asm.tree.LabelNode> labels = new java.util.HashMap<>();
+        for (AbstractInsnNode insn : body.instructions) {
+            if (insn instanceof org.objectweb.asm.tree.LabelNode label) {
+                labels.put(label, new org.objectweb.asm.tree.LabelNode());
+            }
+        }
+        org.objectweb.asm.tree.InsnList code = new org.objectweb.asm.tree.InsnList();
+        for (AbstractInsnNode insn : body.instructions) {
+            if (!(insn instanceof org.objectweb.asm.tree.FrameNode)) {
+                code.add(insn.clone(labels));
+            }
+        }
+        m.instructions = code;
+        m.tryCatchBlocks = new ArrayList<>();
+        for (org.objectweb.asm.tree.TryCatchBlockNode t : body.tryCatchBlocks) {
+            m.tryCatchBlocks.add(new org.objectweb.asm.tree.TryCatchBlockNode(labels.get(t.start), labels.get(t.end), labels.get(t.handler), t.type));
+        }
+        m.localVariables = new ArrayList<>();
+        if (body.localVariables != null) {
+            for (org.objectweb.asm.tree.LocalVariableNode v : body.localVariables) {
+                boolean self = v.index == 0 && (m.access & Opcodes.ACC_STATIC) == 0;
+                m.localVariables.add(new org.objectweb.asm.tree.LocalVariableNode(self ? "this" : v.name, self ? "L" + node.name + ";" : v.desc,
+                        self ? null : v.signature, labels.get(v.start), labels.get(v.end), v.index));
+            }
+        }
+        m.maxLocals = body.maxLocals;
+        m.maxStack = body.maxStack;
+        return null;
+    }
+
     private static String inlineCalls(ClassNode node, Patch p) {
         MethodNode m = node.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc)).findFirst().orElse(null);
         if (m == null) {
@@ -363,6 +418,19 @@ public final class ShapePatches {
                 for (org.objectweb.asm.tree.TryCatchBlockNode t : body.tryCatchBlocks) {
                     m.tryCatchBlocks.add(new org.objectweb.asm.tree.TryCatchBlockNode(labels.get(t.start), labels.get(t.end), labels.get(t.handler), t.type));
                 }
+                if (body.localVariables != null) {
+                    // the body's locals in the method's table (their declared types: a mod's injector takes one, as in
+                    // 1.21's method; without them Mixin would guess their types from the code)
+                    if (m.localVariables == null) {
+                        m.localVariables = new ArrayList<>();
+                    }
+                    for (org.objectweb.asm.tree.LocalVariableNode v : body.localVariables) {
+                        org.objectweb.asm.tree.LabelNode start = labels.get(v.start), stop = labels.get(v.end);
+                        if (start != null && stop != null) {
+                            m.localVariables.add(new org.objectweb.asm.tree.LocalVariableNode(v.name, v.desc, v.signature, start, stop, base + v.index));
+                        }
+                    }
+                }
                 m.instructions.insert(call, code);
                 m.instructions.remove(call);
                 m.maxLocals = base + Math.max(body.maxLocals, slot);
@@ -407,6 +475,13 @@ public final class ShapePatches {
                 }
             }
             return null;
+        }
+        if (p.kind.equals("replace-body")) {
+            if (!has) {
+                return p.owner + " has no " + p.name + p.desc + " to replace";
+            }
+            MethodNode m = owner.methods.stream().filter(x -> x.name.equals(p.name) && x.desc.equals(p.desc)).findFirst().get();
+            return bodyTemplate(owner, p, m) == null ? "no template " + p.name + " of " + p.source : null;
         }
         if (p.kind.equals("delegate-static")) {
             return !has ? p.owner + " has no " + p.name + p.desc + " to delegate"

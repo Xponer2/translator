@@ -243,6 +243,12 @@ public final class SmallAdapters {
         return properties.offsetFunction.orElse(NO_OFFSET);
     }
 
+    /** a write of 1.21's {@code Properties.offsetFunction} (an accessor's setter): 1.20.6 keeps it as an Optional */
+    public static void setOffsetFunction(net.minecraft.world.level.block.state.BlockBehaviour.Properties properties,
+            net.minecraft.world.level.block.state.BlockBehaviour.OffsetFunction function) {
+        properties.offsetFunction = java.util.Optional.ofNullable(function == NO_OFFSET ? null : function);
+    }
+
     private static final net.minecraft.world.level.block.state.BlockBehaviour.OffsetFunction NO_OFFSET =
             (state, level, pos) -> net.minecraft.world.phys.Vec3.ZERO;
 
@@ -652,5 +658,13 @@ public final class SmallAdapters {
     /** 20.6's break callback as NeoForge 21's (an override's argument): the item is the stack's, the callback runs */
     public static java.util.function.Consumer<net.minecraft.world.item.Item> consumerOf(Runnable onBroken) {
         return item -> onBroken.run();
+    }
+
+    /**
+     * NeoForge 21.1's {@code new Compostable(chance, canVillagerCompost)} (an X row; kubejs's compost data): 20.6's
+     * compostable of the chance (20.6's villagers compost by the composter's own list: the flag has no place)
+     */
+    public static net.neoforged.neoforge.registries.datamaps.builtin.Compostable compostable(float chance, boolean canVillagerCompost) {
+        return new net.neoforged.neoforge.registries.datamaps.builtin.Compostable(chance);
     }
 }

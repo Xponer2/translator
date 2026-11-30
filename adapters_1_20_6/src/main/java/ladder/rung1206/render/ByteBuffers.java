@@ -61,6 +61,11 @@ public final class ByteBuffers {
         return new FixedBuffers(source.fixedBuffers);
     }
 
+    /** 1.21's {@code SectionBufferBuilderPack.buffers} (an F row; iris's accessor): 1.20.6's builders of the layers, as byte buffers */
+    public static java.util.Map<RenderType, ByteBufferBuilder> sectionBuffers(net.minecraft.client.renderer.SectionBufferBuilderPack pack) {
+        return new FixedBuffers(pack.builders);
+    }
+
     /** 1.21's {@code BufferSource.sharedBuffer}: the byte buffer of 1.20.6's shared builder */
     public static ByteBufferBuilder sharedBuffer(MultiBufferSource.BufferSource source) {
         return bytes(source.builder);

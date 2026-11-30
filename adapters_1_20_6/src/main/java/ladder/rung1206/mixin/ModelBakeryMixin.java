@@ -40,29 +40,33 @@ abstract class ModelBakeryMixin {
     @Shadow
     public abstract UnbakedModel getModel(ResourceLocation location);
 
-    @Inject(method = "<init>", at = @At("RETURN"))
+    // (right after the missing model loads, as 1.21 sets it before the block states load: fabric's model loading reads it
+    // there)
+    @Inject(method = "<init>", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/resources/model/ModelBakery;loadTopLevel(Lnet/minecraft/client/resources/model/ModelResourceLocation;)V",
+            ordinal = 0, shift = At.Shift.AFTER))
     private void ladder$missingModel(CallbackInfo ci) {
         this.missingModel = this.unbakedCache.get(ModelBakery.MISSING_MODEL_LOCATION);
     }
 
-    private void registerModel(ModelResourceLocation location, UnbakedModel model) {
+    public void registerModel(ModelResourceLocation location, UnbakedModel model) {
         this.unbakedCache.put(location, model);
         this.topLevelModels.put(location, model);
     }
 
-    private void registerModelAndLoadDependencies(ModelResourceLocation location, UnbakedModel model) {
+    public void registerModelAndLoadDependencies(ModelResourceLocation location, UnbakedModel model) {
         for (ResourceLocation dependency : model.getDependencies()) {
             this.getModel(dependency);
         }
         this.registerModel(location, model);
     }
 
-    private void loadSpecialItemModelAndDependencies(ModelResourceLocation location) {
+    public void loadSpecialItemModelAndDependencies(ModelResourceLocation location) {
         ResourceLocation item = new ResourceLocation(location.getNamespace(), "item/" + location.getPath());
         this.registerModelAndLoadDependencies(location, this.getModel(item));
     }
 
-    private void loadItemModelAndDependencies(ResourceLocation id) {
+    public void loadItemModelAndDependencies(ResourceLocation id) {
         ModelResourceLocation location = new ModelResourceLocation(id, "inventory");
         ResourceLocation item = new ResourceLocation(id.getNamespace(), "item/" + id.getPath());
         this.registerModelAndLoadDependencies(location, this.getModel(item));

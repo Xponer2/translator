@@ -71,4 +71,47 @@ public interface DeltaTracker {
             return timer == null ? 1.0F : timer.getRealtimeDeltaTicks();
         }
     }
+
+    /**
+     * 1.21's {@code DeltaTracker.Timer}, the client's frame timer (a mod reads Minecraft.timer through its accessor): the
+     * client's values, as the adapters' DeltaTracker gives them; 1.20.6's own timer advances itself
+     */
+    class Timer implements DeltaTracker {
+        public static final Timer CLIENT = new Timer();
+
+        // 1.21's fields of the timer (mods read them through accessors: create's and ponder's deltaTickResidual), the
+        // client's 1.20.6 timer's after each of its advances (MinecraftTimerMixin)
+        public float deltaTicks;
+        public float deltaTickResidual;
+        public float realtimeDeltaTicks;
+        public float pausedDeltaTickResidual;
+        /** 1.21's ms per tick, the floor of the client's tick length (citadel sets it): 1.20.6's timer asks it (MinecraftTimerMixin) */
+        public float msPerTick = 50.0F;
+
+        /** the client's 1.20.6 timer advanced: its values as 1.21's fields */
+        public void ladder$update(float tickDelta, float partialTick, boolean paused) {
+            this.deltaTicks = tickDelta;
+            this.realtimeDeltaTicks = tickDelta;
+            if (!paused) {
+                this.deltaTickResidual = partialTick;
+            } else {
+                this.pausedDeltaTickResidual = partialTick;
+            }
+        }
+
+        @Override
+        public float getGameTimeDeltaTicks() {
+            return ladder.rung1206.render.TimeAdapters.TIMER.getGameTimeDeltaTicks();
+        }
+
+        @Override
+        public float getGameTimeDeltaPartialTick(boolean runsNormally) {
+            return ladder.rung1206.render.TimeAdapters.TIMER.getGameTimeDeltaPartialTick(runsNormally);
+        }
+
+        @Override
+        public float getRealtimeDeltaTicks() {
+            return ladder.rung1206.render.TimeAdapters.TIMER.getRealtimeDeltaTicks();
+        }
+    }
 }

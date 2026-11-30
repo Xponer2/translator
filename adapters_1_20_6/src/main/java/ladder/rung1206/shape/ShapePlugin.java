@@ -29,11 +29,36 @@ public final class ShapePlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".EnchantmentEngineMixin")) {
+            // 1.21's enchantment effect members: only on a pack that carries their effect classes (their types are in them)
+            return carried("ladder/carried_1_20_6/net/minecraft/world/item/enchantment/ConditionalEffect.class")
+                    && carried("ladder/carried_1_20_6/net/minecraft/world/item/enchantment/EnchantedItemInUse.class")
+                    && carried("ladder/carried_1_20_6/net/minecraft/world/item/enchantment/effects/EnchantmentLocationBasedEffect.class")
+                    && carried("ladder/carried_1_20_6/net/minecraft/world/item/enchantment/EnchantmentEffectComponents.class");
+        }
         if (mixinClassName.endsWith(".BufferBuilderLifecycleMixin")) {
             // 1.21's vertex lifecycle on BufferBuilder: only for iris, whose mixins into the builder assume it
             return modLoaded("iris");
         }
+        if (mixinClassName.endsWith(".BufferBuilderPendingMixin")) {
+            // 1.20.6's calls into a vertex 1.21's protocol began: without iris (its lifecycle takes both protocols)
+            return !modLoaded("iris");
+        }
         return true;
+    }
+
+    /** whether a class file is in the game's jars (the carried library's: the pack's mods named that class) */
+    private static boolean carried(String path) {
+        for (ClassLoader loader : new ClassLoader[] {ShapePlugin.class.getClassLoader(), Thread.currentThread().getContextClassLoader()}) {
+            try {
+                if (loader != null && loader.getResource(path) != null) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // (not this loader's to say)
+            }
+        }
+        return false;
     }
 
     private static boolean modLoaded(String id) {

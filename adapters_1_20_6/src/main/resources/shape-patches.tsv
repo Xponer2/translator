@@ -54,3 +54,18 @@ read-field	com/mojang/blaze3d/vertex/BufferBuilder	begin	(Lcom/mojang/blaze3d/ve
 # 1.21's full chunk task's lambda (fabric's lifecycle events aim at its end; 1.20.6's ChunkMap hands its full chunk
 # through it: FullChunkMixin)
 add-static	net/minecraft/world/level/chunk/status/ChunkStatusTasks	lambda$full$2	(Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/chunk/status/WorldGenContext;Lnet/minecraft/server/level/ChunkHolder;)Lnet/minecraft/world/level/chunk/ChunkAccess;	ladder/rung1206/chunk/ChunkStatusTasksAdded
+# 1.21's ModelBakery.getModel, which loads each queued JSON model itself (fabric's model loading modifies the model just
+# loaded there); 1.20.6's loadModel still loads block states' variants
+replace-body	net/minecraft/client/resources/model/ModelBakery	getModel	(Lnet/minecraft/resources/ResourceLocation;)Lnet/minecraft/client/resources/model/UnbakedModel;	ladder/rung1206/client/ModelLoadShape
+# 1.21's chunk region of a section, its chunk infos as locals (fabric's block view API copies the chunks' render data
+# at renderChunk(), the info its second ChunkInfo local)
+replace-body	net/minecraft/client/renderer/chunk/RenderRegionCache	createRegion	(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;IZ)Lnet/minecraft/client/renderer/chunk/RenderChunkRegion;	ladder/rung1206/render/RegionShape
+# 1.21's Player.currentImpulseContextResetGraceTime (a wind charge's impulse; VanillaBackport's accessor, its backport
+# keeps it): a field of each player
+add-field	net/minecraft/world/entity/player/Player	currentImpulseContextResetGraceTime	I	instance
+# NeoForge 21's KeyBindsScreen state of a key combination being pressed (Controlling's accessor, its own handling sets
+# and reads them)
+add-field	net/minecraft/client/gui/screens/controls/KeyBindsScreen	isLastKeyHeldDown	Z	instance
+add-field	net/minecraft/client/gui/screens/controls/KeyBindsScreen	lastPressedKey	Lcom/mojang/blaze3d/platform/InputConstants$Key;	instance
+add-field	net/minecraft/client/gui/screens/controls/KeyBindsScreen	isLastModifierHeldDown	Z	instance
+add-field	net/minecraft/client/gui/screens/controls/KeyBindsScreen	lastPressedModifier	Lcom/mojang/blaze3d/platform/InputConstants$Key;	instance

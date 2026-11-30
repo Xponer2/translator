@@ -24,7 +24,7 @@ abstract class SmithingInputMixin extends ItemCombinerMenu {
         super(type, id, inventory, access);
     }
 
-    private SmithingRecipeInput createRecipeInput() {
+    public SmithingRecipeInput createRecipeInput() {
         return ladder.rung1206.recipe.SmithingInputs.of(this.inputSlots.getItem(0), this.inputSlots.getItem(1), this.inputSlots.getItem(2));
     }
 }

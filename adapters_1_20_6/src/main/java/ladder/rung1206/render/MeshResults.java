@@ -37,6 +37,19 @@ public final class MeshResults {
         return (ByteBufferBuilder.Result) mesh.handle(1, MeshResults::handle);
     }
 
+    /**
+     * a write of {@code mesh.indexBuffer} (sodium's accessor, after it sorted a mesh's quads itself): the handle the mesh
+     * gives from then on (and closes with it). 1.20.6 draws the rendered buffer's own indices.
+     */
+    public static void setIndexBuffer(MeshData mesh, ByteBufferBuilder.Result result) {
+        mesh.setHandle(1, result == null ? null : new Handle(null, result));
+    }
+
+    /** a write of {@code mesh.vertexBuffer}: as the index buffer's */
+    public static void setVertexBuffer(MeshData mesh, ByteBufferBuilder.Result result) {
+        mesh.setHandle(0, result == null ? null : new Handle(null, result));
+    }
+
     private static Handle handle() {
         ByteBufferBuilder bytes = new ByteBufferBuilder(8);
         bytes.reserve(1);
@@ -62,7 +75,7 @@ public final class MeshResults {
             } catch (IllegalStateException e) {
                 kept = false;
             }
-            if (!kept) {
+            if (!kept && this.bytes != null) {
                 this.bytes.close();
             }
             return kept;

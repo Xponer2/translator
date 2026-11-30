@@ -54,7 +54,7 @@ abstract class BufferBuilderRawVertexMixin {
     }
 
     /** 1.21's beginVertex(): the last raw vertex closed, a new vertex's room at the write position, its address */
-    private long beginVertex() {
+    public long beginVertex() {
         if ((Object) this instanceof ladder.rung1206.render.VertexLifecycle lifecycle) {
             // (1.21's own lifecycle, iris loaded: its vertex opens there)
             return lifecycle.ladder$beginVertex();

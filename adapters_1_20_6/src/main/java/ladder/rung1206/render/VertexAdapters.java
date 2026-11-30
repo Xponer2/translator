@@ -297,6 +297,78 @@ public final class VertexAdapters {
         return !(consumer instanceof BufferBuilder) && OWN.get(consumer.getClass());
     }
 
+    // 1.20.6's own attribute calls on a builder whose vertex 1.21's protocol began (a mod's mixin made 1.20.6's
+    // vertex(pose, x, y, z) 1.21's addVertex, sodium's, and the game's chain goes on with color(...).endVertex()): they
+    // go into that vertex; endVertex() writes it. Without a begun vertex they are the game's own (false: not taken).
+
+    public static boolean pendingColor(VertexConsumer consumer, int r, int g, int b, int a) {
+        Vertex vertex = begun(consumer);
+        if (vertex == null) {
+            return false;
+        }
+        vertex.r = r;
+        vertex.g = g;
+        vertex.b = b;
+        vertex.a = a;
+        vertex.color = true;
+        return true;
+    }
+
+    public static boolean pendingUv(VertexConsumer consumer, float u, float v) {
+        Vertex vertex = begun(consumer);
+        if (vertex == null) {
+            return false;
+        }
+        vertex.u = u;
+        vertex.v = v;
+        vertex.uv = true;
+        return true;
+    }
+
+    public static boolean pendingOverlay(VertexConsumer consumer, int u, int v) {
+        Vertex vertex = begun(consumer);
+        if (vertex == null) {
+            return false;
+        }
+        vertex.u1 = u;
+        vertex.v1 = v;
+        vertex.uv1 = true;
+        return true;
+    }
+
+    public static boolean pendingLight(VertexConsumer consumer, int u, int v) {
+        Vertex vertex = begun(consumer);
+        if (vertex == null) {
+            return false;
+        }
+        vertex.u2 = u;
+        vertex.v2 = v;
+        vertex.uv2 = true;
+        return true;
+    }
+
+    public static boolean pendingNormal(VertexConsumer consumer, float x, float y, float z) {
+        Vertex vertex = begun(consumer);
+        if (vertex == null) {
+            return false;
+        }
+        vertex.nx = x;
+        vertex.ny = y;
+        vertex.nz = z;
+        vertex.normal = true;
+        return true;
+    }
+
+    /** 1.20.6's endVertex() of a builder whose vertex 1.21's protocol began: writes it (true: the call is done) */
+    public static boolean pendingEnd(VertexConsumer consumer) {
+        Vertex vertex = PENDING.get().remove(consumer);
+        if (vertex == null) {
+            return false;
+        }
+        write(consumer, vertex);
+        return true;
+    }
+
     /** the consumer's begun vertex; null when none (an attribute set outside 1.21's protocol goes straight through) */
     private static Vertex begun(VertexConsumer consumer) {
         return PENDING.get().get(consumer);
@@ -305,6 +377,11 @@ public final class VertexAdapters {
     /** 1.21's {@code addVertex(x, y, z)}: writes the vertex before, begins one */
     public static VertexConsumer addVertex(VertexConsumer consumer, float x, float y, float z) {
         endVertex(consumer);
+        if (consumer instanceof VertexLifecycle) {
+            // a builder on 1.21's lifecycle (iris): it opens the vertex itself, its attributes go to it in any order,
+            // 1.20.6's calls on it too
+            return consumer.vertex(x, y, z);
+        }
         if (ownConsumer(consumer)) {
             // a converted mod's own consumer: 1.21's calls go to it as they are made (its lower methods are its own)
             return consumer.vertex(x, y, z);
