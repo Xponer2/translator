@@ -995,3 +995,6 @@ K	net/minecraft/world/level/chunk/storage/SectionStorage	(Lnet/minecraft/world/l
 D	net/minecraft/server/level/ChunkHolder	addSaveDependency	(Ljava/util/concurrent/CompletableFuture;)V	(Ljava/lang/String;Ljava/util/concurrent/CompletableFuture;)V	ladder/rung1206/misc/RegionArgs.saveSource(),$0
 A	net/minecraft/server/level/ChunkHolder	addSaveDependency	(Ljava/util/concurrent/CompletableFuture;)V	(Ljava/lang/String;Ljava/util/concurrent/CompletableFuture;)V	$1
 T	net/minecraft/server/level/ChunkHolder	updateFutures	Lnet/minecraft/server/level/ChunkHolder;addSaveDependency(Ljava/util/concurrent/CompletableFuture;)V	Lnet/minecraft/server/level/ChunkHolder;updateChunkToSave(Ljava/util/concurrent/CompletableFuture;Ljava/lang/String;)V
+# NeoForge 21's compostable of a chance and a villager flag (20.6: the chance; the flag on the object, which farmers ask)
+X	net/neoforged/neoforge/registries/datamaps/builtin/Compostable	<init>	(FZ)V	ladder/rung1206/misc/VillagerCompost	compostable
+X	net/neoforged/neoforge/registries/datamaps/builtin/Compostable	canVillagerCompost	()Z	ladder/rung1206/misc/VillagerCompost	canVillagerCompost
