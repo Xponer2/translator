@@ -1177,8 +1177,10 @@ public class Convert {
                 }
                 String unknown = packUnknown.get(node.name);
                 if (unknown != null && onlyBelow(m.name, m.desc)) {
-                    // a game method of that name and descriptor exists below only: the unseen supertype could make it one
-                    problem("can't check " + node.name + "." + m.name + m.desc + " for overriding a game method below by accident: its supertype "
+                    // a game method of that name and descriptor exists below only: the unseen supertype could make it one.
+                    // That supertype is a mod's the set hasn't (a dependency converted apart): the check runs when the jars
+                    // are converted together, so here it is unverified (Cataclysm's of lionfishapi's IAnimatedEntity)
+                    unverified.add("can't check " + node.name + "." + m.name + m.desc + " for overriding a game method below by accident: its supertype "
                             + unknown + " isn't in the jars converted together");
                 }
                 if (ownRenamed(node.name, m.name, m.desc)) {
