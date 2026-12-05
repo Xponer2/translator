@@ -77,7 +77,7 @@ versions together on one target.
 |---|---|---|---:|---:|---|
 | 1.21.1 → 1.21 | yes (`adapters_1_21`) | yes: test mods A–C, E and F on the real 1.21 (server, client over a real connection), the same results as on 1.21.1 | 0 | 300 | done (offline; game-tested by the test mods) |
 | 1.21 → 1.20.6 | yes (`adapters_1_20_6`) | yes: test mods A–C and E–G on the real 1.20.6 (server and client), the same results as on 1.21.1; also with a set of client mods loaded (Iris, Sodium, Fabric API, FancyMenu, Drippy and others) and a server with ModernFix | 3 | 301 of 302 (rung 1's output) | done but 1.21-only content (Cobblemon's three 1.21 music discs) |
-| 1.20.6 → 1.20.4 | yes (`adapters_1_20_4`) | yes: test mods A–C, E and F on the real 1.20.4, the same results as on 1.21.1 | – | – | in work (counted on the whole path below) |
+| 1.20.6 → 1.20.4 | yes (`adapters_1_20_4`) | in one pass (1.21.1 → 1.20.4): test mods A–C, E and F on the real 1.20.4, the same results as on 1.21.1; down the ladder (rung 2's output with both upper rungs' adapters, which convert with nothing left): game test in work | 1176 | 177 of 304 (rung 2's output) | in work |
 
 A mod goes down every rung between its version and the target, so a path is the rungs on it. What a 1.21.1 mod gets on
 each target (the corpus of 300 mods):
@@ -86,7 +86,7 @@ each target (the corpus of 300 mods):
 |---|---|---:|---|
 | 1.21.1 → 1.21 | 1.21.1 → 1.21 | 300 | test mods A–C, E, F: the same results as on 1.21.1 |
 | 1.21.1 → 1.20.6 | 1.21.1 → 1.21 → 1.20.6 | 301 of 302 jars (the 300 mods and rung 1's own jars) | test mods A–C, E–G: the same |
-| 1.21.1 → 1.20.4 | all three | 93 | test mods A–C, E, F: the same |
+| 1.21.1 → 1.20.4 | all three | 177 of 304 jars | in one pass: test mods A–C, E, F, the same; down the ladder: in work |
 
 A mod "with nothing left" converts with no known problem on every rung of its path; the others still have places that
 would fail or do nothing in the lower game. Whole modpacks have not been run in the lower games yet, only the test mods.
@@ -105,8 +105,9 @@ use durations with the user, the config screen, leads, client extensions, standa
 21's damage events, 1.21's enchantment helper on 1.20.6's enchantments and the mods' data enchantments, NeoForge 21's configuration screen (carried down) and more; most of them serve the 1.20.4 rung too. Rung 1's own adapters go down with the mods and
 run on 1.20.6 (`tools/rung-tests.sh` runs every test mod in each lower game against its native results).
 
-In the 1.20.4 set (the corpus converted all the way down), besides the rungs' own problems 1914 more come from the checks
-against the bottom game (mixin injection points and shadows, a mod's reflection, classes of other loaders) in 154 mods.
+On the 1.20.4 rung 1176 problems are left in 127 of the 304 jars (rung 2's output). They include the checks against the
+bottom game: mixin injection points, shadows and overwrites, members that became static or lost it, members whose generic
+type changed, a mod's reflection, classes of other loaders.
 1.21, 1.20.6 and 1.20.4 are targets with their rungs' adapters and game tests (`LADDER_TO=1.20.6 tools/ladder.sh
 convert ...`, then `LADDER_TARGET=1.20.6 tools/run-probe.sh ...` or `tools/run-net.sh` for a dedicated server and a client
 over a real connection).
@@ -234,7 +235,7 @@ rules. To run converted mods: put them with `out/converted/ladder-carried-1.20.4
 | Stage | What | State |
 |---|---|---|
 | 1 | Generated steps 1.21.1 → 1.20.4, the one-pass converter, strict checks, behaviour tests in the real 1.20.4 | ✅ done |
-| 2 | The hand-written parts of 1.20.6 → 1.20.4: block/item method splits, changed types and overrides of them, loader entry points, render buffers, mixins into changed methods, item data components (about 40 of the game's), network payloads, mixins whose targets moved below, armour, recipe inputs, loot keys, entity synched data, HUD layers, model colours (done); GUI widgets, the loader's bootstrap, config, resource packs, libraries (next) | 🔨 **now** |
+| 2 | The hand-written parts of 1.20.6 → 1.20.4: block/item method splits, changed types and overrides of them, loader entry points, render buffers, mixins into changed methods, item data components (about 40 of the game's), network payloads, mixins whose targets moved below, armour, recipe inputs, loot keys, entity synched data, HUD layers, model colours, the split of block use into an item step and a step without one, leads, data pack registry loading, map ids, codec registries, chunk futures (done); GUI widgets, the loader's bootstrap, config, resource packs, libraries, the game test down the whole ladder (next) | 🔨 **now** |
 | 3 | Steps down to 1.20.1 (the version with the most mods), then 1.19.2, 1.18.2, 1.16.5 | ⬜ planned |
 | 4 | The step down to 1.12.2 | ⬜ planned |
 | 5 | Older mods brought up, Fabric mods, targets below 1.12.2 | ⬜ later |
