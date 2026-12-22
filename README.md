@@ -46,29 +46,31 @@ There is no release for players yet.
    Entities' own synchronized data, content the game keeps fixed tables of, and code that reads a new field set from a
    constructor's argument aren't carried yet. Every refusal goes into the report with its reason. All carried code
    goes into one library per target (`ladder-carried-1.20.4.jar`, in its own package tree), made on your machine and
-   shared by every converted mod. 3. **Generated bridges.** A member whose types changed between the versions, every
-   change a known conversion (`Holder<X>` / `X`, `MapCodec` / `Codec`, `HolderLookup.Provider` / `RegistryAccess`,
-   `ResourceKey<X>` / `X`, `ResourceKey` / `ResourceLocation`, `X` / `Optional<X>`, a colour as one ARGB int / four
-   floats, a subtype below), gets a generated bridge that converts the values and calls the lower member: field reads,
-   method calls, method references and constructors (`new X(...)` becomes the bridge's factory). A mod's **override**
-   of such a method gets the lower method generated in its own class (it converts the values and calls the mod's
-   method), so the game calls it; a super call goes to the lower method through a private helper; a **mixin** into
-   such a method gets its selector moved and its handler wrapped. A context parameter the lower version doesn't pass
-   (the registries of 1.20.5's saving and loading) is dropped from calls and supplied to overrides. The conversions
-   themselves are written once. 4. **Hand-written adapters only for the roots** (`adapters_1_20_4`, a mod for the real
-   1.20.4): where an existing class gained new state (an `ItemStack`'s data components), a method was split (1.20.5's
-   `useItemOn` / `useWithoutItem`), a registry or a loader API changed. The converter applies them from a rules file
-   (`ladder-rules.tsv`): provided classes, overrides of newer methods (the mod class gets the adapters' interface,
-   1.20.4's call sites call it through mixins), call redirects, constructors that take more arguments below (each one
-   an upper argument or an adapter's value). Each rule's target is checked against the built adapters. 5. **One
-   pass.** The renames of all steps compose, so a mod is converted once, whatever its version. 6. **Mojang's libraries
-   are steps too.** DataFixerUpper and Brigadier are walked like the game, each version with its own jars (DFU 8 in
-   1.21, DFU 6 in 1.20.4); the adapters cover what changed, including what the descriptors hide (a dispatch codec's
-   types are map codecs in DFU 8, codecs in DFU 6). A call takes the bottom version's kind of its owner (DFU 8's
-   `DataResult` is an interface, DFU 6's a class). 7. **The loader.** The newer metadata becomes the older one's;
-   embedded jars are converted with the mod; a mod's entry points the older loader can't take (`@Mod(dist = ...)`,
-   several `@Mod` classes, a mod with none) get one generated entry class that constructs the mod's own classes as the
-   newer loader would.
+   shared by every converted mod.
+3. **Generated bridges.** A member whose types changed between the versions, every change a known conversion
+   (`Holder<X>` / `X`, `MapCodec` / `Codec`, `HolderLookup.Provider` / `RegistryAccess`, `ResourceKey<X>` / `X`,
+   `ResourceKey` / `ResourceLocation`, `X` / `Optional<X>`, a colour as one ARGB int / four floats, a subtype below),
+   gets a generated bridge that converts the
+   values and calls the lower member: field reads, method calls, method references and constructors (`new X(...)`
+   becomes the bridge's factory). A mod's **override** of such a method gets the lower method generated in its own
+   class (it converts the values and calls the mod's method), so the game calls it; a super call goes to the lower
+   method through a private helper; a **mixin** into such a method gets its selector moved and its handler wrapped. A
+   context parameter the lower version doesn't pass (the registries of 1.20.5's saving and loading) is dropped from
+   calls and supplied to overrides. The conversions themselves are written once.
+4. **Hand-written adapters only for the roots** (`adapters_1_20_4`, a mod for the real 1.20.4): where an existing class
+   gained new state (an `ItemStack`'s data components), a method was split (1.20.5's `useItemOn` / `useWithoutItem`),
+   a registry or a loader API changed. The converter applies them from a rules file (`ladder-rules.tsv`): provided
+   classes, overrides of newer methods (the mod class gets the adapters' interface, 1.20.4's call sites call it through
+   mixins), call redirects, constructors that take more arguments below (each one an upper argument or an adapter's
+   value). Each rule's target is checked against the built adapters.
+5. **One pass.** The renames of all steps compose, so a mod is converted once, whatever its version.
+6. **Mojang's libraries are steps too.** DataFixerUpper and Brigadier are walked like the game, each version with its
+   own jars (DFU 8 in 1.21, DFU 6 in 1.20.4); the adapters cover what changed, including what the descriptors hide (a
+   dispatch codec's types are map codecs in DFU 8, codecs in DFU 6). A call takes the bottom version's kind of its
+   owner (DFU 8's `DataResult` is an interface, DFU 6's a class).
+7. **The loader.** The newer metadata becomes the older one's; embedded jars are converted with the mod; a mod's entry
+   points the older loader can't take (`@Mod(dist = ...)`, several `@Mod` classes, a mod with none) get one generated
+   entry class that constructs the mod's own classes as the newer loader would.
 
 **Shared objects.** Mods of different versions must see the same stack, block or entity. Five rules make that so:
 one target class per source class for every mod; shared types are mapped to the game's own classes, never copied;
