@@ -23,36 +23,52 @@ There is no release for players yet.
 1. **Generated renames.** For each pair of neighbouring versions, Mojang's official mappings of both are joined through
    Fabric's intermediary names (the same in every version). A class or member whose Mojang name changed is found
    that way; the rest keep their names.
-2. **Carried code.** A class or static method that is new in the upper version is copied down as it is when its own
-   code works on the lower version (a new instance method of a class that exists below comes down as a static helper
-   with the receiver first, when nothing overrides it and it calls no super or private method): it needs only other carried code, reaches only public members below (a private
-   static helper of its own class comes along), registers nothing, is no event (the lower game never posts it) and
-   keeps the lower version's interface contracts. All carried code goes into one library per target
-   (`ladder-carried-1.20.4.jar`, a game library in its own package tree), shared by every converted mod.
-3. **Generated bridges.** A member whose types changed between the versions, every change a known conversion
-   (`Holder<X>` / `X`, `MapCodec` / `Codec`, `HolderLookup.Provider` / `RegistryAccess`, `ResourceKey<X>` / `X`,
-   `ResourceKey` / `ResourceLocation`, `X` / `Optional<X>`, a colour as one ARGB int / four floats, a subtype below),
-   gets a generated bridge that converts the
-   values and calls the lower member: field reads, method calls, method references and constructors (`new X(...)`
-   becomes the bridge's factory). A mod's **override** of such a method gets the lower method generated in its own
-   class (it converts the values and calls the mod's method), so the game calls it; a super call goes to the lower
-   method through a private helper; a **mixin** into such a method gets its selector moved and its handler wrapped. A
-   context parameter the lower version doesn't pass (the registries of 1.20.5's saving and loading) is dropped from
-   calls and supplied to overrides. The conversions themselves are written once.
-4. **Hand-written adapters only for the roots** (`adapters_1_20_4`, a mod for the real 1.20.4): where an existing class
-   gained new state (an `ItemStack`'s data components), a method was split (1.20.5's `useItemOn` / `useWithoutItem`),
-   a registry or a loader API changed. The converter applies them from a rules file (`ladder-rules.tsv`): provided
-   classes, overrides of newer methods (the mod class gets the adapters' interface, 1.20.4's call sites call it through
-   mixins), call redirects, constructors that take more arguments below (each one an upper argument or an adapter's
-   value). Each rule's target is checked against the built adapters.
-5. **One pass.** The renames of all steps compose, so a mod is converted once, whatever its version.
-6. **Mojang's libraries are steps too.** DataFixerUpper and Brigadier are walked like the game, each version with its
-   own jars (DFU 8 in 1.21, DFU 6 in 1.20.4); the adapters cover what changed, including what the descriptors hide (a
-   dispatch codec's types are map codecs in DFU 8, codecs in DFU 6). A call takes the bottom version's kind of its
-   owner (DFU 8's `DataResult` is an interface, DFU 6's a class).
-7. **The loader.** The newer metadata becomes the older one's; embedded jars are converted with the mod; a mod's entry
-   points the older loader can't take (`@Mod(dist = ...)`, several `@Mod` classes, a mod with none) get one generated
-   entry class that constructs the mod's own classes as the newer loader would.
+2. **Carried code.** What is new or changed above comes down as the upper game's own code, when everything that code
+   needs works on the lower version. This is worked out from the two versions alone, for any pair of them:
+   - a new class or static method is copied as it is, with its lambdas and private helpers;
+   - a new instance method becomes a static helper that takes the object first; when subclasses override it or the
+     game's own code calls it, a generated mixin adds it to the lower game's class instead;
+   - new constants, and members an adapter's class lacks, get a holder beside the game;
+   - a method that mods' mixins aim at, or a new feature spread over several of the game's own methods, brings the upper
+     versions of all these methods into the lower game, when nothing the lower code does gets lost;
+   - an interface an older class got above (`ItemStack` is a `DataComponentHolder` since 1.20.5) is given to the lower
+     class, so its default methods, casts and `instanceof` work;
+   - new content that mods only ask about (`instanceof`, a class literal) gets an empty stand-in, so the answer is "no";
+   - new particles, items, sounds and attributes are registered while the lower game registers its own, with their models,
+     textures and English names; tags and damage types a constant names come with their data files. These files are read
+     from your own copy of the newer game;
+   - a constructor that takes other arguments below is matched by the fields it stores;
+   - a mod loader's class that only got another name is recognised by its members, without a table;
+   - a mixin's injection point in code that the upper game split into a method of its own goes to the method that has the
+     code below;
+   - a mod's access transformer is rewritten for the lower names, and members that are closed below are opened.
+
+   Entities' own synchronized data, content the game keeps fixed tables of, and code that reads a new field set from a
+   constructor's argument aren't carried yet. Every refusal goes into the report with its reason. All carried code
+   goes into one library per target (`ladder-carried-1.20.4.jar`, in its own package tree), made on your machine and
+   shared by every converted mod. 3. **Generated bridges.** A member whose types changed between the versions, every
+   change a known conversion (`Holder<X>` / `X`, `MapCodec` / `Codec`, `HolderLookup.Provider` / `RegistryAccess`,
+   `ResourceKey<X>` / `X`, `ResourceKey` / `ResourceLocation`, `X` / `Optional<X>`, a colour as one ARGB int / four
+   floats, a subtype below), gets a generated bridge that converts the values and calls the lower member: field reads,
+   method calls, method references and constructors (`new X(...)` becomes the bridge's factory). A mod's **override**
+   of such a method gets the lower method generated in its own class (it converts the values and calls the mod's
+   method), so the game calls it; a super call goes to the lower method through a private helper; a **mixin** into
+   such a method gets its selector moved and its handler wrapped. A context parameter the lower version doesn't pass
+   (the registries of 1.20.5's saving and loading) is dropped from calls and supplied to overrides. The conversions
+   themselves are written once. 4. **Hand-written adapters only for the roots** (`adapters_1_20_4`, a mod for the real
+   1.20.4): where an existing class gained new state (an `ItemStack`'s data components), a method was split (1.20.5's
+   `useItemOn` / `useWithoutItem`), a registry or a loader API changed. The converter applies them from a rules file
+   (`ladder-rules.tsv`): provided classes, overrides of newer methods (the mod class gets the adapters' interface,
+   1.20.4's call sites call it through mixins), call redirects, constructors that take more arguments below (each one
+   an upper argument or an adapter's value). Each rule's target is checked against the built adapters. 5. **One
+   pass.** The renames of all steps compose, so a mod is converted once, whatever its version. 6. **Mojang's libraries
+   are steps too.** DataFixerUpper and Brigadier are walked like the game, each version with its own jars (DFU 8 in
+   1.21, DFU 6 in 1.20.4); the adapters cover what changed, including what the descriptors hide (a dispatch codec's
+   types are map codecs in DFU 8, codecs in DFU 6). A call takes the bottom version's kind of its owner (DFU 8's
+   `DataResult` is an interface, DFU 6's a class). 7. **The loader.** The newer metadata becomes the older one's;
+   embedded jars are converted with the mod; a mod's entry points the older loader can't take (`@Mod(dist = ...)`,
+   several `@Mod` classes, a mod with none) get one generated entry class that constructs the mod's own classes as the
+   newer loader would.
 
 **Shared objects.** Mods of different versions must see the same stack, block or entity. Five rules make that so:
 one target class per source class for every mod; shared types are mapped to the game's own classes, never copied;
@@ -77,7 +93,7 @@ versions together on one target.
 |---|---|---|---:|---:|---|
 | 1.21.1 → 1.21 | yes (`adapters_1_21`) | yes: test mods A–C, E and F on the real 1.21 (server, client over a real connection), the same results as on 1.21.1 | 0 | 300 | done (offline; game-tested by the test mods) |
 | 1.21 → 1.20.6 | yes (`adapters_1_20_6`) | yes: test mods A–C and E–G on the real 1.20.6 (server and client), the same results as on 1.21.1; also with a set of client mods loaded (Iris, Sodium, Fabric API, FancyMenu, Drippy and others) and a server with ModernFix | 3 | 301 of 302 (rung 1's output) | done but 1.21-only content (Cobblemon's three 1.21 music discs) |
-| 1.20.6 → 1.20.4 | yes (`adapters_1_20_4`) | in one pass (1.21.1 → 1.20.4): test mods A–C, E and F on the real 1.20.4, the same results as on 1.21.1; down the ladder (rung 2's output with both upper rungs' adapters, which convert with nothing left): game test in work | 1176 | 177 of 304 (rung 2's output) | in work |
+| 1.20.6 → 1.20.4 | yes (`adapters_1_20_4`) | in one pass (1.21.1 → 1.20.4): test mods A–C, E and F on the real 1.20.4, the same results as on 1.21.1; down the ladder (rung 2's output with both upper rungs' adapters, which convert with nothing left): game test in work | 775 | 222 of 304 (rung 2's output) | in work |
 
 A mod goes down every rung between its version and the target, so a path is the rungs on it. What a 1.21.1 mod gets on
 each target (the corpus of 300 mods):
@@ -86,7 +102,7 @@ each target (the corpus of 300 mods):
 |---|---|---:|---|
 | 1.21.1 → 1.21 | 1.21.1 → 1.21 | 300 | test mods A–C, E, F: the same results as on 1.21.1 |
 | 1.21.1 → 1.20.6 | 1.21.1 → 1.21 → 1.20.6 | 301 of 302 jars (the 300 mods and rung 1's own jars) | test mods A–C, E–G: the same |
-| 1.21.1 → 1.20.4 | all three | 177 of 304 jars | in one pass: test mods A–C, E, F, the same; down the ladder: in work |
+| 1.21.1 → 1.20.4 | all three | 222 of 304 jars | in one pass: test mods A–C, E, F, the same; down the ladder: in work |
 
 A mod "with nothing left" converts with no known problem on every rung of its path; the others still have places that
 would fail or do nothing in the lower game. Whole modpacks have not been run in the lower games yet, only the test mods.
@@ -105,12 +121,16 @@ use durations with the user, the config screen, leads, client extensions, standa
 21's damage events, 1.21's enchantment helper on 1.20.6's enchantments and the mods' data enchantments, NeoForge 21's configuration screen (carried down) and more; most of them serve the 1.20.4 rung too. Rung 1's own adapters go down with the mods and
 run on 1.20.6 (`tools/rung-tests.sh` runs every test mod in each lower game against its native results).
 
-On the 1.20.4 rung 1176 problems are left in 127 of the 304 jars (rung 2's output). They include the checks against the
-bottom game: mixin injection points, shadows and overwrites, members that became static or lost it, members whose generic
-type changed, a mod's reflection, classes of other loaders.
-1.21, 1.20.6 and 1.20.4 are targets with their rungs' adapters and game tests (`LADDER_TO=1.20.6 tools/ladder.sh
-convert ...`, then `LADDER_TARGET=1.20.6 tools/run-probe.sh ...` or `tools/run-net.sh` for a dedicated server and a client
-over a real connection).
+On the 1.20.4 rung 775 problems are left in 82 of the 304 jars (rung 2's output). 900 classes of carried code serve
+this corpus. An offline check finds every game member they name on 1.20.4; what it still reports is one carried enum
+whose constructors are closed to each other. The newest carried code (instance methods, constants, interfaces,
+constructors) has only been checked offline so far, not in the running game, and its converter code isn't in this
+repository yet. A bytecode check that runs apart from the converter still finds unresolved names in 13 of the 222
+jars; they are next. The problems include the checks against the bottom game: mixin injection points, shadows and
+overwrites, members that became static or lost it, members whose generic type changed, a mod's reflection, classes of
+other loaders. 1.21, 1.20.6 and 1.20.4 are targets with their rungs' adapters and game tests (`LADDER_TO=1.20.6
+tools/ladder.sh convert ...`, then `LADDER_TARGET=1.20.6 tools/run-probe.sh ...` or `tools/run-net.sh` for a dedicated
+server and a client over a real connection).
 
 ## Where it is
 
@@ -185,13 +205,15 @@ Over the 300 most popular NeoForge 1.21.1 mods on Modrinth:
   dynamic mixin patches with the ladder's value conversions: **the same 12 results** natively on 1.21.1 and converted
   on 1.20.4.
 
-Over the whole corpus, 93 of 300 mods convert to 1.20.4 with nothing left (strict: overrides of changed methods, jars embedded
-outside `META-INF/jarjar` and Mojang's libraries are checked too); the problems left went from 14887 to 5970 (loot tables of 1.21, resource packs and recipes on 1.21's inputs took the last few hundred; the
-network module took the mods held back by payloads from 123 to 74; the mixin check then made 949 hidden ones visible,
-injectors that would have injected nothing on 1.20.4, and the repair fixed about 200 of them). Most mods that are
-left wait for several mechanisms at once; the ones that free the most mods next: 1.21's GUI widgets and screen layout
-(config screen libraries), the loader's early bootstrap, the config API, resource packs, mixins whose target method
-is gone below, and the libraries many mods require (YUNG's API, Balm, Architectury...).
+In one pass from 1.21.1, measured before the rungs had their own adapters, 93 of 300 mods converted to 1.20.4 with
+nothing left (strict: overrides of changed methods, jars embedded outside `META-INF/jarjar` and Mojang's libraries are
+checked too); the problems left went from 14887 to 5970 (loot tables of 1.21, resource packs and recipes on 1.21's
+inputs took the last few hundred; the network module took the mods held back by payloads from 123 to 74; the mixin
+check then made 949 hidden ones visible, injectors that would have injected nothing on 1.20.4, and the repair fixed
+about 200 of them). Most mods that are left wait for several mechanisms at once; the ones that free the most mods
+next: 1.21's GUI widgets and screen layout (config screen libraries), the loader's early bootstrap, the config API,
+resource packs, mixins whose target method is gone below, and the libraries many mods require (YUNG's API, Balm,
+Architectury...).
 
 1.20.5 has no step of its own: NeoForge only had betas for it, and 1.20.6 is its hotfix, so the step 1.20.6 → 1.20.4
 holds its changes.
